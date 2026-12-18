@@ -70,14 +70,35 @@ namespace ScreenDock
                     return;
                 }
 
-                if (method == "GET" && (path == "/" || path == "/index.html" || path == "/dashboard.css" || path == "/dashboard.js"))
+                if (method == "GET" && !path.StartsWith("/api/"))
                 {
-                    string fileName = (path == "/" || path == "/index.html") ? "dashboard.html" : path.TrimStart('/');
-                    string contentType = fileName.EndsWith(".css") ? "text/css; charset=utf-8"
-                        : (fileName.EndsWith(".js") ? "application/javascript; charset=utf-8" : "text/html; charset=utf-8");
-                    string filePath = Path.Combine(Program.BaseDir, "ui", fileName);
+                    string relPath = (path == "/" || path == "/index.html") ? "index.html" : path.TrimStart('/');
+                    if (relPath.Contains("..") || relPath.Contains("\\"))
+                    {
+                        ctx.Response.StatusCode = 400;
+                        ctx.Response.Close();
+                        return;
+                    }
+
+                    string dashDir = Path.Combine(Program.BaseDir, "ui", "dashboard");
+                    string filePath = Path.Combine(dashDir, relPath.Replace('/', Path.DirectorySeparatorChar));
+                    if (!File.Exists(filePath))
+                    {
+                        // Fallback to legacy flat ui/ files (e.g. dashboard.html)
+                        string legacyName = (path == "/" || path == "/index.html") ? "dashboard.html" : relPath;
+                        filePath = Path.Combine(Program.BaseDir, "ui", legacyName.Replace('/', Path.DirectorySeparatorChar));
+                    }
+
                     if (File.Exists(filePath))
                     {
+                        string ext = Path.GetExtension(filePath).ToLowerInvariant();
+                        string contentType = ext == ".css" ? "text/css; charset=utf-8"
+                            : ext == ".js" ? "application/javascript; charset=utf-8"
+                            : ext == ".svg" ? "image/svg+xml"
+                            : ext == ".png" ? "image/png"
+                            : ext == ".ico" ? "image/x-icon"
+                            : ext == ".json" ? "application/json; charset=utf-8"
+                            : "text/html; charset=utf-8";
                         byte[] bytes = File.ReadAllBytes(filePath);
                         ctx.Response.ContentType = contentType;
                         ctx.Response.ContentLength64 = bytes.Length;

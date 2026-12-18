@@ -9,7 +9,8 @@
 #>
 param(
     [switch]$NoRestart,
-    [switch]$Package
+    [switch]$Package,
+    [switch]$SkipUiBuild
 )
 
 $ErrorActionPreference = 'Stop'
@@ -22,6 +23,23 @@ $uiOutDir = Join-Path $pluginDir 'ui'
 # 1. Locate .NET Framework C# compiler
 $csc = Get-ChildItem 'C:\Windows\Microsoft.NET\Framework64\v4.*\csc.exe' -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName
 if (-not $csc) { throw "Could not find .NET Framework 4.x csc.exe" }
+
+# 1b. Build React + Tailwind v4 dashboard if present
+$dashDir = Join-Path $srcDir 'dashboard'
+if (-not $SkipUiBuild -and (Test-Path (Join-Path $dashDir 'package.json'))) {
+    Write-Host "Building React + Tailwind v4 dashboard..." -ForegroundColor Cyan
+    Push-Location $dashDir
+    try {
+        if (-not (Test-Path (Join-Path $dashDir 'node_modules'))) {
+            & npm install
+            if ($LASTEXITCODE -ne 0) { throw "Dashboard npm install failed" }
+        }
+        & npm run build
+        if ($LASTEXITCODE -ne 0) { throw "Dashboard build failed" }
+    } finally {
+        Pop-Location
+    }
+}
 
 # 2. Compile ScreenDock.exe
 $exeOut = Join-Path $srcDir 'ScreenDock.exe'
@@ -47,7 +65,7 @@ if (-not (Test-Path (Join-Path $pluginDir 'config.json'))) {
     Copy-Item -Force (Join-Path $srcDir 'config.json') (Join-Path $pluginDir 'config.json')
 }
 if (Test-Path (Join-Path $srcDir 'ui')) {
-    Copy-Item -Force (Join-Path $srcDir 'ui\*') $uiOutDir
+    Copy-Item -Recurse -Force (Join-Path $srcDir 'ui\*') $uiOutDir
 }
 
 # 5. Generate manifest icons if missing
@@ -105,7 +123,7 @@ if ($Package) {
     Copy-Item -Force (Join-Path $srcDir 'manifest.json') (Join-Path $stagePlugin 'manifest.json')
     Copy-Item -Force (Join-Path $srcDir 'config.json') (Join-Path $stagePlugin 'config.json')
     Copy-Item -Force (Join-Path $imgsDir '*') (Join-Path $stagePlugin 'imgs')
-    Copy-Item -Force (Join-Path $srcDir 'ui\*') (Join-Path $stagePlugin 'ui')
+    Copy-Item -Recurse -Force (Join-Path $srcDir 'ui\*') (Join-Path $stagePlugin 'ui')
 
     $pkgPath = Join-Path $distDir 'WindowMentor.streamDeckPlugin'
     $zipTemp = Join-Path $distDir 'WindowMentor.zip'

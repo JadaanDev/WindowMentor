@@ -3,3 +3,4 @@
 *.log
 imgs/
 dist/
+dashboard/node_modules/
