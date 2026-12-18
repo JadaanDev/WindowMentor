@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from "react";
-import { RefreshCw, Sparkles, Trash2, Plus, Wifi, WifiOff, Sliders } from "lucide-react";
+import { RefreshCw, Sparkles, Trash2, Plus, Wifi, WifiOff, Sliders, RotateCcw } from "lucide-react";
 import { mcpClient } from "../api";
 import { I18N } from "../i18n";
 import type {
@@ -40,11 +40,11 @@ export function DeckLayoutTab({ lang, config, onToast }: Props) {
   const [selected, setSelected] = useState<SelectedSlot | null>(null);
   const [busy, setBusy] = useState(false);
 
-  // Inspector form state
   const [edRole, setEdRole] = useState<KeyRole>("slot");
   const [edScreen, setEdScreen] = useState<KeyScreen>("left");
   const [edMode, setEdMode] = useState<KeyMode>("stable");
   const [edSlot, setEdSlot] = useState<number>(1);
+  const [edAccent, setEdAccent] = useState<string>("");
 
   const loadPage = useCallback(async (pid: string, lid: string, gid: string) => {
     if (!pid || !lid || !gid) return;
@@ -106,7 +106,7 @@ export function DeckLayoutTab({ lang, config, onToast }: Props) {
       await mcpClient.call("initialize", {
         protocolVersion: "2025-03-26",
         capabilities: {},
-        clientInfo: { name: "window-mentor-dashboard", version: "1.2.0" },
+        clientInfo: { name: "window-mentor-dashboard", version: "1.3.0" },
       });
       const gen = await mcpClient.tool<{ generation_id: string }>("generation_start", {
         task_description: "Manage Window Mentor layout via dashboard",
@@ -133,12 +133,16 @@ export function DeckLayoutTab({ lang, config, onToast }: Props) {
 
   const handleSelectCell = (col: number, row: number, action: McpAction | null) => {
     setSelected({ col, row, action });
-    if (action?.plugin_id === "com.mdj.screendock" && action.settings) {
-      const s = action.settings;
-      setEdRole((s.role as KeyRole) || "slot");
+    if (action?.plugin_id === "com.mdj.screendock") {
+      const s = action.settings || {};
+      const isKbUuid = (action.type_name || "").toLowerCase().includes("keyboard");
+      setEdRole(isKbUuid ? "my-keyboard" : (s.role as KeyRole) || "slot");
       setEdScreen((s.screen as KeyScreen) || "left");
       setEdMode((s.mode as KeyMode) || "stable");
       setEdSlot(Number(s.slot) || 1);
+      setEdAccent(s.customAccent || "");
+    } else {
+      setEdAccent("");
     }
   };
 
@@ -149,18 +153,22 @@ export function DeckLayoutTab({ lang, config, onToast }: Props) {
       if (selected.action) {
         await mcpClient.tool("action_delete", { action_id: selected.action.id, generation_id: genId });
       }
+      const actionType = edRole === "my-keyboard" ? "com.mdj.screendock.my-keyboard" : "com.mdj.screendock.key";
+      const settings: Record<string, unknown> = {
+        role: edRole,
+        screen: edScreen,
+        mode: edMode,
+        slot: edSlot,
+      };
+      if (edAccent) settings.customAccent = edAccent;
+
       await mcpClient.tool("action_place", {
         generation_id: genId,
         layer_id: layerId,
         col: selected.col,
         row: selected.row,
-        action_type: "com.mdj.screendock.key",
-        settings: {
-          role: edRole,
-          screen: edScreen,
-          mode: edMode,
-          slot: edSlot,
-        },
+        action_type: actionType,
+        settings,
       });
       await loadPage(profileId, layerId, genId);
       setSelected(null);
@@ -203,6 +211,7 @@ export function DeckLayoutTab({ lang, config, onToast }: Props) {
       { role: "throw_mid_right", screen: "mid", mode: "stable", slot: 1 },
       { role: "throw_left_right", screen: "left", mode: "stable", slot: 1 },
       { role: "maximize", screen: "mid", mode: "stable", slot: 1 },
+      { role: "my-keyboard", screen: "mid", mode: "stable", slot: 1 },
     ];
 
     setBusy(true);
@@ -218,7 +227,7 @@ export function DeckLayoutTab({ lang, config, onToast }: Props) {
             layer_id: layerId,
             col: c,
             row: r,
-            action_type: "com.mdj.screendock.key",
+            action_type: k.role === "my-keyboard" ? "com.mdj.screendock.my-keyboard" : "com.mdj.screendock.key",
             settings: k,
           });
         }
@@ -238,18 +247,25 @@ export function DeckLayoutTab({ lang, config, onToast }: Props) {
 
   const getKeyAccent = (a?: McpAction) => {
     if (!a || a.plugin_id !== "com.mdj.screendock") return undefined;
+    if (a.settings?.customAccent) return a.settings.customAccent;
     const role = a.settings?.role;
+    if (role === "my-keyboard" || (a.type_name || "").toLowerCase().includes("keyboard")) {
+      return "#E11D48";
+    }
     if (role === "throw_mid_right" || role === "throw_left_right" || role === "maximize") {
       return config.rightAccentHex || "#FBBF24";
     }
     return a.settings?.screen === "mid"
-      ? config.midAccentHex || "#60A5FA"
+      ? config.midAccentHex || "#3B82F6"
       : config.leftAccentHex || "#22D3EE";
   };
 
   const getKeySubtitle = (a: McpAction) => {
     if (a.plugin_id !== "com.mdj.screendock") return a.type_name || "";
     const s = a.settings;
+    if ((a.type_name || "").toLowerCase().includes("keyboard") || s?.role === "my-keyboard") {
+      return "AR / EN";
+    }
     if (!s || !s.role || s.role === "slot") {
       const scr = s?.screen === "mid" ? "S1" : "S2";
       const mod = s?.mode === "recent" ? "R" : "S";
@@ -259,7 +275,7 @@ export function DeckLayoutTab({ lang, config, onToast }: Props) {
   };
 
   return (
-    <div className="glass-card rounded-2xl border border-border bg-card p-5 shadow-sm">
+    <div className="rounded-2xl border border-border bg-card/90 p-5 shadow-sm backdrop-blur-sm">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
           <h2 className="text-sm font-bold tracking-wide text-cyan uppercase">{t.deckTitle}</h2>
@@ -282,7 +298,7 @@ export function DeckLayoutTab({ lang, config, onToast }: Props) {
             <button
               onClick={handleAutoFill}
               disabled={busy}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-cyan/40 bg-cyan/10 px-3 py-1.5 text-xs font-semibold text-cyan transition hover:bg-cyan/20 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-crimson/40 bg-crimson/10 px-3 py-1.5 text-xs font-semibold text-rose-300 transition hover:bg-crimson/20 disabled:opacity-50"
             >
               <Sparkles className="h-3.5 w-3.5" />
               {t.autoFillPage}
@@ -306,7 +322,7 @@ export function DeckLayoutTab({ lang, config, onToast }: Props) {
           <p className="mt-1.5 max-w-lg text-sm text-muted">{t.mcpOfflineDesc}</p>
           <button
             onClick={connectMcp}
-            className="mt-4 inline-flex items-center gap-2 rounded-lg bg-sky-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-sky-500"
+            className="mt-4 inline-flex items-center gap-2 rounded-lg bg-gradient-to-r from-cyan to-blue px-4 py-2 text-xs font-bold text-bg transition hover:brightness-110"
           >
             <RefreshCw className="h-3.5 w-3.5" />
             {t.retry}
@@ -363,7 +379,6 @@ export function DeckLayoutTab({ lang, config, onToast }: Props) {
           </div>
 
           <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[1fr_310px]">
-            {/* Stream Deck Hardware Grid (always LTR like the physical device) */}
             <div
               dir="ltr"
               className="grid gap-2.5 rounded-xl border border-border bg-bg p-3.5"
@@ -388,15 +403,15 @@ export function DeckLayoutTab({ lang, config, onToast }: Props) {
                           isSd && accent
                             ? {
                                 borderColor: isSel ? "var(--amber)" : accent,
-                                backgroundColor: config.keyBgHex || "#14171D",
+                                backgroundColor: config.keyBgHex || "#11151E",
                               }
                             : undefined
                         }
-                        className={`deck-key group relative flex aspect-square flex-col justify-between overflow-hidden rounded-xl border p-2 text-left transition ${
+                        className={`group relative flex aspect-square flex-col justify-between overflow-hidden rounded-xl border p-2 text-left transition ${
                           !a
                             ? "border-dashed border-border/80 bg-surface/50 text-muted hover:border-cyan/60"
                             : isSd
-                              ? "screendock border-2 text-text hover:-translate-y-0.5"
+                              ? "border-2 text-text hover:-translate-y-0.5"
                               : "border-border bg-surface text-text hover:border-cyan/60"
                         } ${isSel ? "ring-2 ring-amber/40" : ""}`}
                       >
@@ -426,18 +441,17 @@ export function DeckLayoutTab({ lang, config, onToast }: Props) {
                 )}
             </div>
 
-            {/* Key Inspector Panel */}
             <div className="rounded-xl border border-border bg-surface p-4">
               {!selected ? (
                 <div className="flex flex-col items-center py-6 text-center">
                   <Sliders className="mb-2.5 h-6 w-6 text-muted/60" />
-                  <p className="text-sm font-semibold text-amber">{t.selectKeyPrompt}</p>
+                  <p className="text-sm font-semibold text-cyan">{t.selectKeyPrompt}</p>
                   <p className="mt-1 text-xs leading-relaxed text-muted">{t.selectKeyHint}</p>
                 </div>
               ) : (
                 <div>
                   <div className="mb-3 flex items-center justify-between border-b border-border pb-2.5">
-                    <span className="text-sm font-bold text-amber">
+                    <span className="text-sm font-bold text-cyan">
                       ({selected.col}, {selected.row})
                     </span>
                     <span className="truncate text-xs text-muted">
@@ -455,6 +469,7 @@ export function DeckLayoutTab({ lang, config, onToast }: Props) {
                           className="w-full rounded-lg border border-border bg-bg px-3 py-2 text-xs text-text focus:border-cyan focus:outline-none"
                         >
                           <option value="slot">{t.roles.slot}</option>
+                          <option value="my-keyboard">{t.roles["my-keyboard"]}</option>
                           <option value="throw_mid_right">{t.roles.throw_mid_right}</option>
                           <option value="throw_left_right">{t.roles.throw_left_right}</option>
                           <option value="maximize">{t.roles.maximize}</option>
@@ -506,11 +521,36 @@ export function DeckLayoutTab({ lang, config, onToast }: Props) {
                         </>
                       )}
 
+                      <div>
+                        <label className="mb-1 block text-xs font-medium text-muted">{t.customAccent}</label>
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="color"
+                            value={edAccent || "#22D3EE"}
+                            onChange={(e) => setEdAccent(e.target.value)}
+                            className="h-8 w-10 cursor-pointer rounded border border-border bg-bg p-0.5"
+                          />
+                          <span className="flex-1 font-mono text-xs text-muted">
+                            {edAccent || t.resetAuto}
+                          </span>
+                          {edAccent && (
+                            <button
+                              type="button"
+                              onClick={() => setEdAccent("")}
+                              className="inline-flex items-center gap-1 rounded-md border border-border bg-bg px-2 py-1 text-[11px] text-muted hover:text-text"
+                            >
+                              <RotateCcw className="h-3 w-3" />
+                              {t.resetAuto}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
                       <div className="flex items-center gap-2 pt-2">
                         <button
                           onClick={handleApplyKey}
                           disabled={busy}
-                          className="flex-1 rounded-lg bg-sky-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-sky-500 disabled:opacity-50"
+                          className="flex-1 rounded-lg bg-gradient-to-r from-cyan to-blue px-3 py-2 text-xs font-bold text-bg transition hover:brightness-110 disabled:opacity-50"
                         >
                           {selected.action ? t.updateKey : t.placeKey}
                         </button>
@@ -518,7 +558,7 @@ export function DeckLayoutTab({ lang, config, onToast }: Props) {
                           <button
                             onClick={handleDeleteKey}
                             disabled={busy}
-                            className="inline-flex items-center gap-1 rounded-lg border border-red/40 bg-red/10 px-3 py-2 text-xs font-semibold text-red transition hover:bg-red/20 disabled:opacity-50"
+                            className="inline-flex items-center gap-1 rounded-lg border border-crimson/40 bg-crimson/10 px-3 py-2 text-xs font-semibold text-rose-300 transition hover:bg-crimson/20 disabled:opacity-50"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                             {t.removeKey}
@@ -532,7 +572,7 @@ export function DeckLayoutTab({ lang, config, onToast }: Props) {
                       <button
                         onClick={handleDeleteKey}
                         disabled={busy}
-                        className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-red/40 bg-red/10 px-3 py-2 text-xs font-semibold text-red transition hover:bg-red/20 disabled:opacity-50"
+                        className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-crimson/40 bg-crimson/10 px-3 py-2 text-xs font-semibold text-rose-300 transition hover:bg-crimson/20 disabled:opacity-50"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                         {t.removeKey}

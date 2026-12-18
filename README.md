@@ -1,4 +1,4 @@
-# حكيم النوافذ — Window Mentor (v1.0.0)
+# حكيم النوافذ — Window Mentor (v1.3.0)
 
 <p align="center">
   <img src="assets/window-mentor-logo.jpg" alt="حكيم النوافذ — Window Mentor Logo" width="180" />
@@ -12,7 +12,7 @@ Turn any number of Stream Deck keys into a live, OBS-safe window dock across **u
 
 ---
 
-## Features (v1.0.0)
+## Features (v1.3.0)
 
 - **1 Unified Stream Deck Action (`Window Mentor Key`):** Drag a single action anywhere on any Stream Deck model and configure it right inside Stream Deck's native settings UI (Arabic RTL default + English toggle).
 - **Unlimited Multi-Monitor & Multi-Slot SDK:**

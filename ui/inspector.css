@@ -1,12 +1,13 @@
 :root {
   color-scheme: dark;
-  --bg: #2d2d2d;
-  --input-bg: #3d3d3d;
-  --input-border: #3a3a3a;
-  --text: #e0e0e0;
-  --label: #a0a0a0;
-  --accent: #38bdf8;
-  --divider: #383838;
+  --bg: #090b10;
+  --input-bg: #11151e;
+  --input-border: #202736;
+  --text: #f1f5f9;
+  --label: #8b9bb4;
+  --accent: #22d3ee;
+  --crimson: #e11d48;
+  --divider: #1d2433;
 }
 * { box-sizing: border-box; }
 html, body {
@@ -23,7 +24,7 @@ html, body {
 ::-webkit-scrollbar-track { background: #262626; }
 ::-webkit-scrollbar-thumb { background: #4a4a4a; border-radius: 3px; }
 
-.sdpi-wrapper { padding: 4px 10px 12px 10px; width: 100%; }
+.sdpi-wrapper { padding: 6px 10px 12px 10px; width: 100%; border-top: 2px solid var(--crimson); }
 .sdpi-heading {
   display: flex;
   align-items: center;

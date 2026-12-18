@@ -100,6 +100,12 @@ namespace ScreenDock
         [DllImport("user32.dll", EntryPoint = "GetClassLongPtr")]
         internal static extern IntPtr GetClassLongPtr64(IntPtr hWnd, int nIndex);
 
+        [DllImport("user32.dll")]
+        internal static extern IntPtr GetKeyboardLayout(uint idThread);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        internal static extern bool PostMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
+
         [StructLayout(LayoutKind.Sequential)]
         internal struct RECT { public int Left, Top, Right, Bottom; }
 
@@ -145,6 +151,8 @@ namespace ScreenDock
         internal const uint SMTO_ABORTIFHUNG = 0x0002;
         internal const int GCLP_HICON = -14;
         internal const int GCLP_HICONSM = -34;
+        internal const uint WM_INPUTLANGCHANGEREQUEST = 0x0050;
+        internal const int INPUTLANGCHANGE_FORWARD = 0x0002;
 
         internal static readonly HashSet<string> ExcludedClasses = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {

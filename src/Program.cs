@@ -223,6 +223,15 @@ namespace ScreenDock
                 SlotContext sc;
                 if (!ActiveContexts.TryGetValue(contextId, out sc)) return;
 
+                if (sc.IsKeyboardLang)
+                {
+                    IntPtr fg = Win32Native.GetForegroundWindow();
+                    if (fg != IntPtr.Zero && Win32Native.IsWindow(fg))
+                    {
+                        Win32Native.PostMessage(fg, Win32Native.WM_INPUTLANGCHANGEREQUEST, new IntPtr(Win32Native.INPUTLANGCHANGE_FORWARD), IntPtr.Zero);
+                    }
+                    return;
+                }
                 if (sc.IsMaximizeToggle)
                 {
                     WindowManager.ToggleMaximizeFocusedWindow();
@@ -282,6 +291,7 @@ namespace ScreenDock
             {
                 string role = (settings != null && settings.ContainsKey("role")) ? Convert.ToString(settings["role"]) : "slot";
                 string customAccent = (settings != null && settings.ContainsKey("customAccent")) ? Convert.ToString(settings["customAccent"]) : null;
+                if (role == "my-keyboard") return new SlotContext { ContextId = contextId, ActionUuid = actionUuid, IsKeyboardLang = true, CustomAccentHex = customAccent };
                 if (role == "maximize") return new SlotContext { ContextId = contextId, ActionUuid = actionUuid, IsMaximizeToggle = true, CustomAccentHex = customAccent };
                 if (role == "throw_pair")
                 {
@@ -309,6 +319,12 @@ namespace ScreenDock
                     SlotIndex = uSlot - 1,
                     CustomAccentHex = customAccent
                 };
+            }
+
+            if (actionUuid.Equals("com.mdj.screendock.my-keyboard", StringComparison.OrdinalIgnoreCase))
+            {
+                string customAccent = (settings != null && settings.ContainsKey("customAccent")) ? Convert.ToString(settings["customAccent"]) : null;
+                return new SlotContext { ContextId = contextId, ActionUuid = actionUuid, IsKeyboardLang = true, CustomAccentHex = customAccent };
             }
 
             // Backwards compatibility for legacy action UUIDs

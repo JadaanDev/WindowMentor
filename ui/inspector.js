@@ -1,7 +1,7 @@
 const I18N = {
   ar: {
     dir: "rtl", brand: "حكيم النوافذ", toggle: "EN", action: "الوظيفة",
-    role_slot: "خانة نافذة", role_pair: "نقل مخصّص (شاشة ↔ شاشة)", role_tmr: "نقل: الوسط ↔ اليمين",
+    role_slot: "خانة نافذة", role_kb: "لغة الكيبورد (My Keyboard)", role_pair: "نقل مخصّص (شاشة ↔ شاشة)", role_tmr: "نقل: الوسط ↔ اليمين",
     role_tlr: "نقل: اليسار ↔ اليمين", role_max: "تكبير 100% / استعادة",
     screen: "الشاشة", screen_left: "الشاشة اليسرى (2)", screen_mid: "الشاشة الوسطى (1)",
     mode: "نوع الخانة", mode_stable: "ثابتة (مكانها)", mode_recent: "الأحدث (تلقائي)",
@@ -13,7 +13,7 @@ const I18N = {
   },
   en: {
     dir: "ltr", brand: "Window Mentor", toggle: "عربي", action: "Action",
-    role_slot: "Window Slot", role_pair: "Custom Throw (A ↔ B)", role_tmr: "Throw: Middle ↔ Right",
+    role_slot: "Window Slot", role_kb: "My Keyboard (Language)", role_pair: "Custom Throw (A ↔ B)", role_tmr: "Throw: Middle ↔ Right",
     role_tlr: "Throw: Left ↔ Right", role_max: "100% Maximize Toggle",
     screen: "Screen", screen_left: "Left Screen (2)", screen_mid: "Middle Screen (1)",
     mode: "Slot Type", mode_stable: "Stable (Stay Put)", mode_recent: "Recent (Auto)",
@@ -51,10 +51,11 @@ function applyLanguage(code) {
 
   const roleSel = document.getElementById("keyRole");
   roleSel.options[0].textContent = t.role_slot;
-  roleSel.options[1].textContent = t.role_pair;
-  roleSel.options[2].textContent = t.role_tmr;
-  roleSel.options[3].textContent = t.role_tlr;
-  roleSel.options[4].textContent = t.role_max;
+  roleSel.options[1].textContent = t.role_kb;
+  roleSel.options[2].textContent = t.role_pair;
+  roleSel.options[3].textContent = t.role_tmr;
+  roleSel.options[4].textContent = t.role_tlr;
+  roleSel.options[5].textContent = t.role_max;
 
   populateKeyScreenSelects(currentMonitors);
 
@@ -180,7 +181,6 @@ function renderGlobalState(state) {
   currentConfig = state.config || {};
   currentMonitors = state.monitors || [];
   if (currentConfig.language === "ar" || currentConfig.language === "en") applyLanguage(currentConfig.language);
-  document.getElementById("userCustomCss").textContent = currentConfig.customCss || "";
   populateKeyScreenSelects(currentMonitors);
   loadKeySettingsUI(currentKeySettings);
   populateMonitorSelect(document.getElementById("leftDisplay"), currentMonitors, currentConfig.leftDisplay);

@@ -22,46 +22,229 @@ namespace ScreenDock
             return fallback;
         }
 
-        internal static string RenderThrowPairDataUri(int fromNum, int toNum, bool fgOnTo, string customAccentHex)
+        private static string GetFontFamily(DockConfig cfg)
+        {
+            return string.IsNullOrWhiteSpace(cfg.keyFontFamily) ? "Segoe UI" : cfg.keyFontFamily.Trim();
+        }
+
+        private static float GetFontScale(DockConfig cfg)
+        {
+            int pct = cfg.keyFontScale <= 0 ? 100 : Math.Max(80, Math.Min(130, cfg.keyFontScale));
+            return pct / 100f;
+        }
+
+        private static float GetSafeInset(DockConfig cfg)
+        {
+            return Math.Max(0, Math.Min(16, cfg.keySafeInset));
+        }
+
+        private static GraphicsPath CreateRoundedPath(float x, float y, float w, float h, float r)
+        {
+            var path = new GraphicsPath();
+            float maxR = Math.Min(w, h) / 2f;
+            float clampedR = Math.Max(1f, Math.Min(r, maxR));
+            float d = clampedR * 2f;
+            path.AddArc(x, y, d, d, 180, 90);
+            path.AddArc(x + w - d, y, d, d, 270, 90);
+            path.AddArc(x + w - d, y + h - d, d, d, 0, 90);
+            path.AddArc(x, y + h - d, d, d, 90, 90);
+            path.CloseFigure();
+            return path;
+        }
+
+        private static void FillCardBackground(Graphics g, RectangleF cardRect, float radius, Color baseBg, Color accent, string bgStyle)
+        {
+            string mode = (bgStyle ?? "solid").ToLowerInvariant();
+            using (var path = CreateRoundedPath(cardRect.X, cardRect.Y, cardRect.Width, cardRect.Height, radius))
+            {
+                if (mode == "gradient")
+                {
+                    Color topCol = Color.FromArgb(255,
+                        Math.Min(255, baseBg.R + 14),
+                        Math.Min(255, baseBg.G + 18),
+                        Math.Min(255, baseBg.B + 26));
+                    Color botCol = Color.FromArgb(255,
+                        Math.Max(0, baseBg.R - 8),
+                        Math.Max(0, baseBg.G - 8),
+                        Math.Max(0, baseBg.B - 8));
+                    using (var lg = new LinearGradientBrush(cardRect, topCol, botCol, LinearGradientMode.Vertical))
+                        g.FillPath(lg, path);
+                }
+                else if (mode == "tinted")
+                {
+                    Color mixTop = Color.FromArgb(255,
+                        (baseBg.R * 4 + accent.R) / 5,
+                        (baseBg.G * 4 + accent.G) / 5,
+                        (baseBg.B * 4 + accent.B) / 5);
+                    using (var lg = new LinearGradientBrush(cardRect, mixTop, baseBg, LinearGradientMode.Vertical))
+                        g.FillPath(lg, path);
+                }
+                else
+                {
+                    using (var sb = new SolidBrush(baseBg))
+                        g.FillPath(sb, path);
+                }
+            }
+        }
+
+        private static void DrawCardBorder(Graphics g, RectangleF cardRect, float radius, Color color, float width, string borderStyle, bool isFocused, bool dashed)
+        {
+            string style = (borderStyle ?? "full").ToLowerInvariant();
+            if (style == "none") return;
+            if (style == "focus_only" && !isFocused) return;
+
+            if (style == "top_bar" || style == "bottom_bar")
+            {
+                float barH = Math.Max(3f, Math.Min(10f, width + 1.5f));
+                using (var clipPath = CreateRoundedPath(cardRect.X, cardRect.Y, cardRect.Width, cardRect.Height, radius))
+                {
+                    Region oldClip = g.Clip;
+                    g.SetClip(clipPath);
+                    using (var br = new SolidBrush(color))
+                    {
+                        float y = style == "top_bar" ? cardRect.Y : (cardRect.Bottom - barH);
+                        g.FillRectangle(br, cardRect.X, y, cardRect.Width, barH);
+                    }
+                    g.Clip = oldClip;
+                }
+                // Subtle hairline outline so card stays crisp on dark keycaps
+                using (var outlinePen = new Pen(Color.FromArgb(55, color.R, color.G, color.B), 1.25f))
+                using (var path = CreateRoundedPath(cardRect.X + 0.6f, cardRect.Y + 0.6f, cardRect.Width - 1.2f, cardRect.Height - 1.2f, radius))
+                    g.DrawPath(outlinePen, path);
+                return;
+            }
+
+            float half = width / 2f;
+            float rx = cardRect.X + half;
+            float ry = cardRect.Y + half;
+            float rw = Math.Max(4f, cardRect.Width - width);
+            float rh = Math.Max(4f, cardRect.Height - width);
+            float innerR = Math.Max(1f, radius - half * 0.6f);
+
+            using (var pen = new Pen(color, width))
+            using (var path = CreateRoundedPath(rx, ry, rw, rh, innerR))
+            {
+                if (dashed) pen.DashStyle = DashStyle.Dash;
+                g.DrawPath(pen, path);
+            }
+        }
+
+        internal static string RenderKeyboardLangDataUri(string langCode, string nativeName, string cultureName, string customAccentHex)
         {
             var cfg = ConfigService.Current;
+            float inset = GetSafeInset(cfg);
             float radius = Math.Max(2, Math.Min(28, cfg.keyRadius));
             float borderW = Math.Max(1.5f, Math.Min(9f, cfg.keyBorderWidth));
-            Color rightCol = ParseHex(customAccentHex, ParseHex(cfg.rightAccentHex, Color.FromArgb(255, 251, 191, 36)));
-            Color backCol = ParseHex(cfg.midAccentHex, Color.FromArgb(255, 96, 165, 250));
-            Color accent = fgOnTo ? backCol : rightCol;
+            string fontFam = GetFontFamily(cfg);
+            float scale = GetFontScale(cfg);
+
+            bool isArabic = string.Equals(langCode, "AR", StringComparison.OrdinalIgnoreCase);
+            // Window Mentor brand accents: Shemagh Crimson for AR, Glowing Eye Cyan for EN/others
+            Color defaultAccent = isArabic
+                ? Color.FromArgb(255, 225, 29, 72)
+                : ParseHex(cfg.leftAccentHex, Color.FromArgb(255, 34, 211, 238));
+            Color accent = ParseHex(customAccentHex, defaultAccent);
+            Color baseBg = ParseHex(cfg.keyBgHex, Color.FromArgb(255, 17, 21, 30));
+
+            RectangleF card = new RectangleF(inset, inset, 144f - inset * 2f, 144f - inset * 2f);
 
             using (var bmp = new Bitmap(144, 144, PixelFormat.Format32bppArgb))
             using (Graphics g = Graphics.FromImage(bmp))
             {
                 g.SmoothingMode = SmoothingMode.AntiAlias;
                 g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
-                g.Clear(fgOnTo ? Color.FromArgb(255, 22, 34, 48) : Color.FromArgb(255, 24, 22, 18));
+                g.Clear(Color.Black);
 
-                using (var bp = new Pen(fgOnTo ? accent : Color.FromArgb(165, accent.R, accent.G, accent.B), fgOnTo ? borderW : Math.Max(2f, borderW - 1.5f)))
-                    DrawRoundedRect(g, bp, 3, 3, 138, 138, radius);
+                FillCardBackground(g, card, radius, baseBg, accent, cfg.keyBgStyle);
 
-                string bigText = fgOnTo ? (toNum + " → " + fromNum) : (fromNum + " → " + toNum);
-                string subText = fgOnTo ? ("TO SCR " + fromNum) : ("TO SCR " + toNum);
+                using (var clipPath = CreateRoundedPath(card.X, card.Y, card.Width, card.Height, radius))
+                {
+                    g.SetClip(clipPath);
 
-                using (var bigFont = new Font("Segoe UI", 25, FontStyle.Bold))
-                using (var bigBrush = new SolidBrush(fgOnTo ? Color.White : accent))
-                {
-                    var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
-                    g.DrawString(bigText, bigFont, bigBrush, new RectangleF(4, 24, 136, 56), sf);
+                    // Top subtle accent wash
+                    using (var hb = new SolidBrush(Color.FromArgb(38, accent.R, accent.G, accent.B)))
+                        g.FillRectangle(hb, card.X, card.Y, card.Width, card.Height * 0.28f);
+
+                    var centerSf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter };
+
+                    using (var topFont = new Font(fontFam, 8.5f * scale, FontStyle.Bold))
+                    using (var topBrush = new SolidBrush(Color.FromArgb(210, accent.R, accent.G, accent.B)))
+                        g.DrawString("KEYBOARD", topFont, topBrush, new RectangleF(card.X + 4, card.Y + 4, card.Width - 8, card.Height * 0.22f), centerSf);
+
+                    using (var bigFont = new Font(fontFam, 32f * scale, FontStyle.Bold))
+                    using (var bigBrush = new SolidBrush(Color.White))
+                        g.DrawString(langCode, bigFont, bigBrush, new RectangleF(card.X + 4, card.Y + card.Height * 0.24f, card.Width - 8, card.Height * 0.44f), centerSf);
+
+                    using (var subFont = new Font(fontFam, 11f * scale, FontStyle.Bold))
+                    using (var subBrush = new SolidBrush(accent))
+                        g.DrawString(nativeName, subFont, subBrush, new RectangleF(card.X + 6, card.Y + card.Height * 0.67f, card.Width - 12, card.Height * 0.19f), centerSf);
+
+                    if (cfg.showFooterScreen)
+                    {
+                        using (var footFont = new Font(fontFam, 7.8f, FontStyle.Regular))
+                        using (var footBrush = new SolidBrush(Color.FromArgb(145, 190, 200, 215)))
+                            g.DrawString(cultureName, footFont, footBrush, new RectangleF(card.X + 6, card.Bottom - 20f, card.Width - 12, 16f), centerSf);
+                    }
+
+                    g.ResetClip();
                 }
-                using (var subFont = new Font("Segoe UI", 12, FontStyle.Bold))
-                using (var subBrush = new SolidBrush(fgOnTo ? accent : Color.FromArgb(230, 240, 244, 250)))
+
+                DrawCardBorder(g, card, radius, accent, borderW, cfg.keyBorderStyle, true, false);
+                return BitmapToDataUri(bmp);
+            }
+        }
+
+        internal static string RenderThrowPairDataUri(int fromNum, int toNum, bool fgOnTo, string customAccentHex)
+        {
+            var cfg = ConfigService.Current;
+            float inset = GetSafeInset(cfg);
+            float radius = Math.Max(2, Math.Min(28, cfg.keyRadius));
+            float borderW = Math.Max(1.5f, Math.Min(9f, cfg.keyBorderWidth));
+            string fontFam = GetFontFamily(cfg);
+            float scale = GetFontScale(cfg);
+
+            Color rightCol = ParseHex(customAccentHex, ParseHex(cfg.rightAccentHex, Color.FromArgb(255, 251, 191, 36)));
+            Color backCol = ParseHex(cfg.midAccentHex, Color.FromArgb(255, 96, 165, 250));
+            Color accent = fgOnTo ? backCol : rightCol;
+            Color baseBg = fgOnTo
+                ? ParseHex(cfg.keyFocusBgHex, Color.FromArgb(255, 22, 34, 48))
+                : ParseHex(cfg.keyBgHex, Color.FromArgb(255, 24, 22, 18));
+
+            RectangleF card = new RectangleF(inset, inset, 144f - inset * 2f, 144f - inset * 2f);
+
+            using (var bmp = new Bitmap(144, 144, PixelFormat.Format32bppArgb))
+            using (Graphics g = Graphics.FromImage(bmp))
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+                g.Clear(Color.Black);
+
+                FillCardBackground(g, card, radius, baseBg, accent, cfg.keyBgStyle);
+
+                using (var clipPath = CreateRoundedPath(card.X, card.Y, card.Width, card.Height, radius))
                 {
+                    g.SetClip(clipPath);
+                    string bigText = fgOnTo ? (toNum + " → " + fromNum) : (fromNum + " → " + toNum);
+                    string subText = fgOnTo ? ("TO SCR " + fromNum) : ("TO SCR " + toNum);
                     var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
-                    g.DrawString(subText, subFont, subBrush, new RectangleF(4, 86, 136, 30), sf);
+
+                    using (var bigFont = new Font(fontFam, 23f * scale, FontStyle.Bold))
+                    using (var bigBrush = new SolidBrush(fgOnTo ? Color.White : accent))
+                        g.DrawString(bigText, bigFont, bigBrush, new RectangleF(card.X + 4, card.Y + card.Height * 0.14f, card.Width - 8, card.Height * 0.42f), sf);
+
+                    using (var subFont = new Font(fontFam, 11.5f * scale, FontStyle.Bold))
+                    using (var subBrush = new SolidBrush(fgOnTo ? accent : Color.FromArgb(230, 240, 244, 250)))
+                        g.DrawString(subText, subFont, subBrush, new RectangleF(card.X + 4, card.Y + card.Height * 0.56f, card.Width - 8, card.Height * 0.22f), sf);
+
+                    using (var hintFont = new Font(fontFam, 8f, FontStyle.Regular))
+                    using (var hintBrush = new SolidBrush(Color.FromArgb(135, 190, 200, 215)))
+                        g.DrawString("KEEP SIZE", hintFont, hintBrush, new RectangleF(card.X + 4, card.Bottom - 22f, card.Width - 8, 16f), sf);
+
+                    g.ResetClip();
                 }
-                using (var hintFont = new Font("Segoe UI", 8.5f, FontStyle.Regular))
-                using (var hintBrush = new SolidBrush(Color.FromArgb(135, 190, 200, 215)))
-                {
-                    var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
-                    g.DrawString("KEEP SIZE", hintFont, hintBrush, new RectangleF(4, 115, 136, 18), sf);
-                }
+
+                Color borderColor = fgOnTo ? accent : Color.FromArgb(170, accent.R, accent.G, accent.B);
+                DrawCardBorder(g, card, radius, borderColor, fgOnTo ? borderW : Math.Max(2f, borderW - 1.5f), cfg.keyBorderStyle, fgOnTo, false);
                 return BitmapToDataUri(bmp);
             }
         }
@@ -69,109 +252,122 @@ namespace ScreenDock
         internal static string RenderThrowButtonDataUri(string throwMode, bool fgOnRight)
         {
             var cfg = ConfigService.Current;
+            float inset = GetSafeInset(cfg);
             Color leftCol = ParseHex(cfg.leftAccentHex, Color.FromArgb(255, 34, 211, 238));
             Color midCol = ParseHex(cfg.midAccentHex, Color.FromArgb(255, 96, 165, 250));
             Color rightCol = ParseHex(cfg.rightAccentHex, Color.FromArgb(255, 251, 191, 36));
             float radius = Math.Max(2, Math.Min(28, cfg.keyRadius));
             float borderW = Math.Max(1.5f, Math.Min(9f, cfg.keyBorderWidth));
+            string fontFam = GetFontFamily(cfg);
+            float scale = GetFontScale(cfg);
+
+            bool isMid = throwMode == "mid_right";
+            Color accent = fgOnRight ? (isMid ? midCol : leftCol) : rightCol;
+            string bigText = fgOnRight ? (isMid ? "3 → 1" : "3 → 2") : (isMid ? "1 → 3" : "2 → 3");
+            string subText = fgOnRight ? (isMid ? "TO MID" : "TO LEFT") : "TO RIGHT";
+            Color baseBg = fgOnRight
+                ? ParseHex(cfg.keyFocusBgHex, Color.FromArgb(255, 22, 34, 48))
+                : ParseHex(cfg.keyBgHex, Color.FromArgb(255, 24, 22, 18));
+
+            RectangleF card = new RectangleF(inset, inset, 144f - inset * 2f, 144f - inset * 2f);
 
             using (var bmp = new Bitmap(144, 144, PixelFormat.Format32bppArgb))
             using (Graphics g = Graphics.FromImage(bmp))
             {
                 g.SmoothingMode = SmoothingMode.AntiAlias;
                 g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+                g.Clear(Color.Black);
 
-                bool isMid = throwMode == "mid_right";
-                Color accent;
-                string bigText;
-                string subText;
+                FillCardBackground(g, card, radius, baseBg, accent, cfg.keyBgStyle);
 
-                if (fgOnRight)
+                using (var clipPath = CreateRoundedPath(card.X, card.Y, card.Width, card.Height, radius))
                 {
-                    accent = isMid ? midCol : leftCol;
-                    bigText = isMid ? "3 → 1" : "3 → 2";
-                    subText = isMid ? "TO MID" : "TO LEFT";
-                }
-                else
-                {
-                    accent = rightCol;
-                    bigText = isMid ? "1 → 3" : "2 → 3";
-                    subText = "TO RIGHT";
-                }
-
-                g.Clear(fgOnRight ? Color.FromArgb(255, 22, 34, 48) : Color.FromArgb(255, 24, 22, 18));
-
-                using (var bp = new Pen(fgOnRight ? accent : Color.FromArgb(165, accent.R, accent.G, accent.B), fgOnRight ? borderW : Math.Max(2f, borderW - 1.5f)))
-                {
-                    DrawRoundedRect(g, bp, 3, 3, 138, 138, radius);
-                }
-
-                using (var bigFont = new Font("Segoe UI", 26, FontStyle.Bold))
-                using (var bigBrush = new SolidBrush(fgOnRight ? Color.White : accent))
-                {
+                    g.SetClip(clipPath);
                     var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
-                    g.DrawString(bigText, bigFont, bigBrush, new RectangleF(4, 24, 136, 56), sf);
+
+                    using (var bigFont = new Font(fontFam, 24f * scale, FontStyle.Bold))
+                    using (var bigBrush = new SolidBrush(fgOnRight ? Color.White : accent))
+                        g.DrawString(bigText, bigFont, bigBrush, new RectangleF(card.X + 4, card.Y + card.Height * 0.14f, card.Width - 8, card.Height * 0.42f), sf);
+
+                    using (var subFont = new Font(fontFam, 11.5f * scale, FontStyle.Bold))
+                    using (var subBrush = new SolidBrush(fgOnRight ? accent : Color.FromArgb(230, 240, 244, 250)))
+                        g.DrawString(subText, subFont, subBrush, new RectangleF(card.X + 4, card.Y + card.Height * 0.56f, card.Width - 8, card.Height * 0.22f), sf);
+
+                    using (var hintFont = new Font(fontFam, 8f, FontStyle.Regular))
+                    using (var hintBrush = new SolidBrush(Color.FromArgb(135, 190, 200, 215)))
+                        g.DrawString("KEEP SIZE", hintFont, hintBrush, new RectangleF(card.X + 4, card.Bottom - 22f, card.Width - 8, 16f), sf);
+
+                    g.ResetClip();
                 }
 
-                using (var subFont = new Font("Segoe UI", 12, FontStyle.Bold))
-                using (var subBrush = new SolidBrush(fgOnRight ? accent : Color.FromArgb(230, 240, 244, 250)))
-                {
-                    var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
-                    g.DrawString(subText, subFont, subBrush, new RectangleF(4, 86, 136, 30), sf);
-                }
-
-                using (var hintFont = new Font("Segoe UI", 8.5f, FontStyle.Regular))
-                using (var hintBrush = new SolidBrush(Color.FromArgb(135, 190, 200, 215)))
-                {
-                    var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
-                    g.DrawString("KEEP SIZE", hintFont, hintBrush, new RectangleF(4, 115, 136, 18), sf);
-                }
-
+                Color borderColor = fgOnRight ? accent : Color.FromArgb(170, accent.R, accent.G, accent.B);
+                DrawCardBorder(g, card, radius, borderColor, fgOnRight ? borderW : Math.Max(2f, borderW - 1.5f), cfg.keyBorderStyle, fgOnRight, false);
                 return BitmapToDataUri(bmp);
             }
         }
 
         internal static string RenderMaximizeToggleDataUri(bool isMaximized)
         {
+            var cfg = ConfigService.Current;
+            float inset = GetSafeInset(cfg);
+            float radius = Math.Max(2, Math.Min(28, cfg.keyRadius));
+            float borderW = Math.Max(1.5f, Math.Min(9f, cfg.keyBorderWidth));
+            string fontFam = GetFontFamily(cfg);
+            float scale = GetFontScale(cfg);
+
+            Color accent = isMaximized
+                ? ParseHex(cfg.leftAccentHex, Color.FromArgb(255, 56, 189, 248))
+                : Color.FromArgb(255, 148, 163, 184);
+            Color baseBg = isMaximized
+                ? ParseHex(cfg.keyFocusBgHex, Color.FromArgb(255, 22, 34, 48))
+                : ParseHex(cfg.keyBgHex, Color.FromArgb(255, 18, 20, 26));
+
+            RectangleF card = new RectangleF(inset, inset, 144f - inset * 2f, 144f - inset * 2f);
+
             using (var bmp = new Bitmap(144, 144, PixelFormat.Format32bppArgb))
             using (Graphics g = Graphics.FromImage(bmp))
             {
                 g.SmoothingMode = SmoothingMode.AntiAlias;
                 g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+                g.Clear(Color.Black);
 
-                Color accent = isMaximized
-                    ? Color.FromArgb(255, 56, 189, 248)
-                    : Color.FromArgb(255, 148, 163, 184);
+                FillCardBackground(g, card, radius, baseBg, accent, cfg.keyBgStyle);
 
-                g.Clear(isMaximized ? Color.FromArgb(255, 22, 34, 48) : Color.FromArgb(255, 18, 20, 26));
-
-                using (var framePen = new Pen(accent, 4))
+                using (var clipPath = CreateRoundedPath(card.X, card.Y, card.Width, card.Height, radius))
                 {
-                    DrawRoundedRect(g, framePen, 28, 22, 88, 66, 8);
+                    g.SetClip(clipPath);
+
+                    float boxW = card.Width * 0.62f;
+                    float boxH = card.Height * 0.46f;
+                    float boxX = card.X + (card.Width - boxW) / 2f;
+                    float boxY = card.Y + card.Height * 0.14f;
+
+                    using (var framePen = new Pen(accent, 3.5f))
+                    using (var fp = CreateRoundedPath(boxX, boxY, boxW, boxH, 7f))
+                        g.DrawPath(framePen, fp);
+
+                    if (isMaximized)
+                    {
+                        using (var fill = new SolidBrush(Color.FromArgb(190, accent.R, accent.G, accent.B)))
+                            g.FillRectangle(fill, boxX + 7f, boxY + 7f, boxW - 14f, boxH - 14f);
+                    }
+                    else
+                    {
+                        using (var fill = new SolidBrush(Color.FromArgb(180, 226, 232, 240)))
+                            g.FillRectangle(fill, boxX + 15f, boxY + 12f, boxW - 30f, boxH - 24f);
+                    }
+
+                    using (var f = new Font(fontFam, 11f * scale, FontStyle.Bold))
+                    using (var tb = new SolidBrush(isMaximized ? Color.White : Color.FromArgb(215, 210, 220, 235)))
+                    {
+                        var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+                        g.DrawString(isMaximized ? "100% MAX" : "MAXIMIZE", f, tb, new RectangleF(card.X + 4, card.Bottom - 36f, card.Width - 8, 28f), sf);
+                    }
+
+                    g.ResetClip();
                 }
 
-                if (isMaximized)
-                {
-                    using (var fill = new SolidBrush(Color.FromArgb(190, 56, 189, 248)))
-                        g.FillRectangle(fill, 36, 30, 72, 50);
-                    using (var fp = new Pen(accent, 4.5f))
-                        DrawRoundedRect(g, fp, 3, 3, 138, 138, 14);
-                }
-                else
-                {
-                    using (var fill = new SolidBrush(Color.FromArgb(180, 226, 232, 240)))
-                        g.FillRectangle(fill, 46, 36, 52, 38);
-                    using (var bp = new Pen(Color.FromArgb(65, 148, 163, 184), 2))
-                        DrawRoundedRect(g, bp, 2, 2, 140, 140, 14);
-                }
-
-                using (var f = new Font("Segoe UI", 12, FontStyle.Bold))
-                using (var tb = new SolidBrush(isMaximized ? Color.White : Color.FromArgb(215, 210, 220, 235)))
-                {
-                    var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
-                    g.DrawString(isMaximized ? "100% MAX" : "MAXIMIZE", f, tb, new RectangleF(6, 98, 132, 30), sf);
-                }
-
+                DrawCardBorder(g, card, radius, isMaximized ? accent : Color.FromArgb(75, 148, 163, 184), isMaximized ? borderW : 2f, cfg.keyBorderStyle, isMaximized, false);
                 return BitmapToDataUri(bmp);
             }
         }
@@ -179,9 +375,18 @@ namespace ScreenDock
         internal static string RenderKeyImageDataUri(SlotContext sc, WindowInfo win, int screenNum)
         {
             var cfg = ConfigService.Current;
+            float inset = GetSafeInset(cfg);
             float radius = Math.Max(2, Math.Min(28, cfg.keyRadius));
             float borderW = Math.Max(1.5f, Math.Min(9f, cfg.keyBorderWidth));
+            string fontFam = GetFontFamily(cfg);
+            float scale = GetFontScale(cfg);
+            string layout = (cfg.keyLayout ?? "standard").ToLowerInvariant();
+            bool centerAlign = string.Equals(cfg.keyTextAlign, "center", StringComparison.OrdinalIgnoreCase);
+
             Color customBg = ParseHex(cfg.keyBgHex, Color.FromArgb(255, 20, 23, 29));
+            Color focusBg = ParseHex(cfg.keyFocusBgHex, Color.FromArgb(255, 26, 36, 52));
+
+            RectangleF card = new RectangleF(inset, inset, 144f - inset * 2f, 144f - inset * 2f);
 
             using (var bmp = new Bitmap(144, 144, PixelFormat.Format32bppArgb))
             using (Graphics g = Graphics.FromImage(bmp))
@@ -189,6 +394,7 @@ namespace ScreenDock
                 g.SmoothingMode = SmoothingMode.AntiAlias;
                 g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
                 g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                g.Clear(Color.Black);
 
                 Color defaultAccent = screenNum == 2
                     ? ParseHex(cfg.leftAccentHex, Color.FromArgb(255, 34, 211, 238))
@@ -201,155 +407,211 @@ namespace ScreenDock
 
                 if (win == null)
                 {
-                    g.Clear(Color.FromArgb(255, 16, 18, 23));
-                    using (var p = new Pen(Color.FromArgb(45, accent.R, accent.G, accent.B), 2))
-                        DrawRoundedRect(g, p, 4, 4, 136, 136, radius);
-                    using (var f = new Font("Segoe UI", 10.5f, FontStyle.Regular))
-                    using (var b = new SolidBrush(Color.FromArgb(75, 180, 190, 205)))
+                    FillCardBackground(g, card, radius, Color.FromArgb(255, 14, 17, 23), accent, "solid");
+                    DrawCardBorder(g, card, radius, Color.FromArgb(55, accent.R, accent.G, accent.B), 1.8f, "full", false, false);
+                    using (var f = new Font(fontFam, 10f * scale, FontStyle.Regular))
+                    using (var b = new SolidBrush(Color.FromArgb(85, 180, 190, 205)))
                     {
                         var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
-                        g.DrawString("Scr " + screenNum + " · " + slotTag, f, b, new RectangleF(0, 0, 144, 144), sf);
+                        g.DrawString("Scr " + screenNum + " · " + slotTag, f, b, card, sf);
                     }
                     return BitmapToDataUri(bmp);
                 }
 
-                Color bgColor;
-                if (win.IsFocused) bgColor = Color.FromArgb(255, 26, 36, 52);
-                else if (win.IsMinimized) bgColor = Color.FromArgb(255, 15, 17, 21);
-                else if (win.IsTopVisibleOnDisplay) bgColor = customBg;
-                else bgColor = customBg;
+                Color bgColor = win.IsFocused ? focusBg : (win.IsMinimized ? Color.FromArgb(255, 14, 16, 20) : customBg);
+                FillCardBackground(g, card, radius, bgColor, accent, cfg.keyBgStyle);
 
-                g.Clear(bgColor);
+                float minAlpha = Math.Max(25, Math.Min(80, cfg.minimizedOpacity <= 0 ? 45 : cfg.minimizedOpacity)) / 100f;
+                Bitmap appIcon = cfg.showAppIcon ? GetCachedAppIcon(win.Hwnd, win.ExePath) : null;
 
-                int headerAlpha = win.IsMinimized ? 18 : (win.IsFocused ? 55 : 28);
-                using (var hb = new SolidBrush(Color.FromArgb(headerAlpha, accent.R, accent.G, accent.B)))
-                    g.FillRectangle(hb, 0, 0, 144, 42);
-
-                Bitmap appIcon = GetCachedAppIcon(win.Hwnd, win.ExePath);
-                if (appIcon != null)
+                using (var clipPath = CreateRoundedPath(card.X, card.Y, card.Width, card.Height, radius))
                 {
-                    if (win.IsMinimized)
+                    g.SetClip(clipPath);
+
+                    float padX = 9f;
+                    float innerX = card.X + padX;
+                    float innerW = card.Width - padX * 2f;
+
+                    if (layout == "icon_focus")
                     {
-                        using (var ia = new ImageAttributes())
+                        // Centered large icon + title underneath
+                        float iconSize = Math.Min(46f, card.Height * 0.38f);
+                        float iconX = card.X + (card.Width - iconSize) / 2f;
+                        float iconY = card.Y + 12f;
+
+                        if (appIcon != null)
                         {
-                            ia.SetColorMatrix(new ColorMatrix { Matrix33 = 0.45f });
-                            g.DrawImage(appIcon, new Rectangle(12, 9, 24, 24), 0, 0, appIcon.Width, appIcon.Height, GraphicsUnit.Pixel, ia);
+                            DrawAppIcon(g, appIcon, iconX, iconY, iconSize, win.IsMinimized, minAlpha);
+                        }
+
+                        if (win.IsFocused && cfg.showFocusDot)
+                        {
+                            using (var glow = new SolidBrush(Color.FromArgb(95, accent.R, accent.G, accent.B)))
+                                g.FillEllipse(glow, card.Right - 22f, card.Y + 8f, 14f, 14f);
+                            using (var dot = new SolidBrush(accent))
+                                g.FillEllipse(dot, card.Right - 19f, card.Y + 11f, 8f, 8f);
+                        }
+
+                        Color primaryColor = win.IsMinimized ? Color.FromArgb((int)(255 * minAlpha), 210, 220, 235) : Color.FromArgb(255, 245, 248, 252);
+                        float textTop = appIcon != null ? (iconY + iconSize + 5f) : (card.Y + 16f);
+                        float textH = Math.Max(22f, card.Bottom - textTop - (cfg.showFooterScreen || cfg.showSlotTag ? 20f : 8f));
+                        using (var pf = new Font(fontFam, 11.5f * scale, FontStyle.Bold))
+                        using (var pb = new SolidBrush(primaryColor))
+                        {
+                            var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Near, Trimming = StringTrimming.EllipsisWord };
+                            g.DrawString(win.PrimaryLine, pf, pb, new RectangleF(innerX, textTop, innerW, textH), sf);
                         }
                     }
                     else
                     {
-                        g.DrawImage(appIcon, 12, 9, 24, 24);
+                        bool showHeader = layout == "standard" && (cfg.showAppIcon || cfg.showAppBadge || cfg.showFocusDot);
+                        float headerH = showHeader ? 34f : 6f;
+
+                        if (showHeader)
+                        {
+                            int headerAlpha = win.IsMinimized ? 18 : (win.IsFocused ? 55 : 28);
+                            using (var hb = new SolidBrush(Color.FromArgb(headerAlpha, accent.R, accent.G, accent.B)))
+                                g.FillRectangle(hb, card.X, card.Y, card.Width, headerH);
+
+                            float badgeStartX = innerX;
+                            if (appIcon != null)
+                            {
+                                DrawAppIcon(g, appIcon, innerX, card.Y + 6f, 22f, win.IsMinimized, minAlpha);
+                                badgeStartX += 27f;
+                            }
+
+                            if (cfg.showAppBadge)
+                            {
+                                Color badgeColor = win.IsMinimized
+                                    ? Color.FromArgb((int)(220 * minAlpha), 175, 185, 200)
+                                    : (win.IsFocused ? Color.White : Color.FromArgb(225, 200, 215, 235));
+                                float badgeW = Math.Max(20f, card.Right - badgeStartX - (cfg.showFocusDot ? 22f : 8f));
+                                using (var bf = new Font(fontFam, 9.8f * scale, FontStyle.Bold))
+                                using (var bb = new SolidBrush(badgeColor))
+                                {
+                                    var sf = new StringFormat { Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap };
+                                    g.DrawString(win.AppBadge, bf, bb, new RectangleF(badgeStartX, card.Y + 8f, badgeW, 20f), sf);
+                                }
+                            }
+
+                            if (win.IsFocused && cfg.showFocusDot)
+                            {
+                                using (var glow = new SolidBrush(Color.FromArgb(95, accent.R, accent.G, accent.B)))
+                                    g.FillEllipse(glow, card.Right - 22f, card.Y + 9f, 15f, 15f);
+                                using (var dot = new SolidBrush(accent))
+                                    g.FillEllipse(dot, card.Right - 18.5f, card.Y + 12.5f, 8f, 8f);
+                            }
+                            else if (win.IsMinimized && cfg.showFocusDot)
+                            {
+                                using (var mp = new Pen(Color.FromArgb(155, 160, 170, 185), 2.2f))
+                                    g.DrawLine(mp, card.Right - 20f, card.Y + 17f, card.Right - 9f, card.Y + 17f);
+                            }
+                        }
+
+                        Color primaryColor = win.IsMinimized
+                            ? Color.FromArgb((int)(255 * minAlpha), 200, 210, 225)
+                            : Color.FromArgb(255, 245, 248, 252);
+
+                        bool hasSecondary = cfg.showSecondaryLine && !string.IsNullOrWhiteSpace(win.SecondaryLine);
+                        float footerReserve = (cfg.showFooterScreen || cfg.showSlotTag) ? 20f : 6f;
+                        float bodyTop = card.Y + headerH + 5f;
+                        float bodyH = Math.Max(24f, card.Bottom - bodyTop - footerReserve);
+
+                        RectangleF primaryRect = hasSecondary
+                            ? new RectangleF(innerX, bodyTop, innerW, bodyH * 0.68f)
+                            : new RectangleF(innerX, bodyTop, innerW, bodyH);
+
+                        float baseSize = win.PrimaryLine.Length <= 14 ? 13.5f : (win.PrimaryLine.Length <= 26 ? 11.8f : 10.5f);
+                        if (layout == "compact") baseSize += 1.2f;
+
+                        using (var pf = new Font(fontFam, baseSize * scale, FontStyle.Bold))
+                        using (var pb = new SolidBrush(primaryColor))
+                        {
+                            var sf = new StringFormat
+                            {
+                                Alignment = centerAlign ? StringAlignment.Center : StringAlignment.Near,
+                                LineAlignment = StringAlignment.Near,
+                                Trimming = StringTrimming.EllipsisWord
+                            };
+                            g.DrawString(win.PrimaryLine, pf, pb, primaryRect, sf);
+                        }
+
+                        if (hasSecondary)
+                        {
+                            Color secColor = win.IsMinimized
+                                ? Color.FromArgb((int)(180 * minAlpha), 150, 165, 180)
+                                : Color.FromArgb(190, 160, 180, 205);
+                            using (var sfFont = new Font(fontFam, 8.8f * scale, FontStyle.Regular))
+                            using (var sb = new SolidBrush(secColor))
+                            {
+                                var sf = new StringFormat
+                                {
+                                    Alignment = centerAlign ? StringAlignment.Center : StringAlignment.Near,
+                                    Trimming = StringTrimming.EllipsisCharacter,
+                                    FormatFlags = StringFormatFlags.NoWrap
+                                };
+                                g.DrawString(win.SecondaryLine, sfFont, sb, new RectangleF(innerX, primaryRect.Bottom + 1f, innerW, 18f), sf);
+                            }
+                        }
                     }
+
+                    // Footer: Screen # and/or Slot Tag
+                    if (cfg.showFooterScreen || cfg.showSlotTag)
+                    {
+                        string footerText = cfg.showFooterScreen && cfg.showSlotTag
+                            ? ("Scr " + screenNum + " · " + slotTag)
+                            : (cfg.showFooterScreen ? ("Screen " + screenNum) : slotTag);
+
+                        using (var tagFont = new Font(fontFam, 8f, FontStyle.Bold))
+                        using (var tagBrush = new SolidBrush(Color.FromArgb(win.IsFocused ? 220 : 135, accent.R, accent.G, accent.B)))
+                        {
+                            var sf = new StringFormat
+                            {
+                                Alignment = centerAlign ? StringAlignment.Center : StringAlignment.Far,
+                                LineAlignment = StringAlignment.Far
+                            };
+                            g.DrawString(footerText, tagFont, tagBrush, new RectangleF(innerX, card.Bottom - 20f, innerW, 15f), sf);
+                        }
+                    }
+
+                    g.ResetClip();
                 }
 
-                Color badgeColor = win.IsMinimized
-                    ? Color.FromArgb(140, 165, 175, 190)
-                    : (win.IsFocused ? Color.White : Color.FromArgb(220, 195, 210, 230));
-                using (var bf = new Font("Segoe UI", 10.5f, FontStyle.Bold))
-                using (var bb = new SolidBrush(badgeColor))
-                {
-                    var sf = new StringFormat { Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap };
-                    g.DrawString(win.AppBadge, bf, bb, new RectangleF(41, 11, 78, 22), sf);
-                }
-
+                // Draw hardware-safe border inside the card bounds
                 if (win.IsFocused)
                 {
-                    using (var glow = new SolidBrush(Color.FromArgb(90, accent.R, accent.G, accent.B)))
-                        g.FillEllipse(glow, 118, 10, 18, 18);
-                    using (var dot = new SolidBrush(accent))
-                        g.FillEllipse(dot, 122, 14, 10, 10);
-                }
-                else if (win.IsMinimized)
-                {
-                    using (var mp = new Pen(Color.FromArgb(150, 160, 170, 185), 2.5f))
-                        g.DrawLine(mp, 121, 21, 133, 21);
-                }
-
-                Color primaryColor = win.IsMinimized
-                    ? Color.FromArgb(145, 185, 195, 210)
-                    : Color.FromArgb(255, 245, 248, 252);
-
-                bool hasSecondary = !string.IsNullOrWhiteSpace(win.SecondaryLine);
-                RectangleF primaryRect = hasSecondary
-                    ? new RectangleF(10, 48, 124, 46)
-                    : new RectangleF(10, 48, 124, 72);
-
-                float primaryFontSize = win.PrimaryLine.Length <= 14 ? 14.5f : (win.PrimaryLine.Length <= 26 ? 12.5f : 11.2f);
-                using (var pf = new Font("Segoe UI", primaryFontSize, FontStyle.Bold))
-                using (var pb = new SolidBrush(primaryColor))
-                {
-                    var sf = new StringFormat
-                    {
-                        Alignment = StringAlignment.Near,
-                        LineAlignment = StringAlignment.Near,
-                        Trimming = StringTrimming.EllipsisWord
-                    };
-                    g.DrawString(win.PrimaryLine, pf, pb, primaryRect, sf);
-                }
-
-                if (hasSecondary)
-                {
-                    Color secColor = win.IsMinimized
-                        ? Color.FromArgb(110, 150, 165, 180)
-                        : Color.FromArgb(185, 160, 180, 205);
-                    using (var sfFont = new Font("Segoe UI", 9.5f, FontStyle.Regular))
-                    using (var sb = new SolidBrush(secColor))
-                    {
-                        var sf = new StringFormat { Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap };
-                        g.DrawString(win.SecondaryLine, sfFont, sb, new RectangleF(10, 96, 124, 20), sf);
-                    }
-                }
-
-                if (cfg.showFooterScreen)
-                {
-                    string screenFooter = "Screen " + screenNum;
-                    using (var tagFont = new Font("Segoe UI", 8.5f, FontStyle.Bold))
-                    using (var tagBrush = new SolidBrush(Color.FromArgb(win.IsFocused ? 210 : 125, accent.R, accent.G, accent.B)))
-                    {
-                        var sf = new StringFormat { Alignment = StringAlignment.Far, LineAlignment = StringAlignment.Far };
-                        g.DrawString(screenFooter, tagFont, tagBrush, new RectangleF(10, 118, 124, 18), sf);
-                    }
-                }
-
-                if (win.IsFocused)
-                {
-                    using (var fp = new Pen(accent, borderW))
-                        DrawRoundedRect(g, fp, 3, 3, 138, 138, radius);
+                    DrawCardBorder(g, card, radius, accent, borderW, cfg.keyBorderStyle, true, false);
                 }
                 else if (win.IsTopVisibleOnDisplay)
                 {
-                    using (var tp = new Pen(Color.FromArgb(120, 220, 230, 245), 2.5f))
-                        DrawRoundedRect(g, tp, 2, 2, 140, 140, radius);
+                    DrawCardBorder(g, card, radius, Color.FromArgb(125, 220, 230, 245), Math.Min(borderW, 2.5f), cfg.keyBorderStyle, false, false);
                 }
                 else if (win.IsMinimized)
                 {
-                    using (var mp = new Pen(Color.FromArgb(55, 130, 140, 155), 1.5f))
-                    {
-                        mp.DashStyle = DashStyle.Dash;
-                        DrawRoundedRect(g, mp, 2, 2, 140, 140, radius);
-                    }
+                    DrawCardBorder(g, card, radius, Color.FromArgb(65, 130, 140, 155), 1.5f, cfg.keyBorderStyle, false, true);
                 }
                 else
                 {
-                    using (var bp = new Pen(Color.FromArgb(55, 100, 115, 135), 1.5f))
-                        DrawRoundedRect(g, bp, 2, 2, 140, 140, radius);
+                    DrawCardBorder(g, card, radius, Color.FromArgb(60, 100, 115, 135), 1.5f, cfg.keyBorderStyle, false, false);
                 }
 
                 return BitmapToDataUri(bmp);
             }
         }
 
-        private static void DrawRoundedRect(Graphics g, Pen pen, float x, float y, float w, float h, float r)
+        private static void DrawAppIcon(Graphics g, Bitmap appIcon, float x, float y, float size, bool isMinimized, float minAlpha)
         {
-            using (var path = new GraphicsPath())
+            if (isMinimized)
             {
-                float d = r * 2;
-                path.AddArc(x, y, d, d, 180, 90);
-                path.AddArc(x + w - d, y, d, d, 270, 90);
-                path.AddArc(x + w - d, y + h - d, d, d, 0, 90);
-                path.AddArc(x, y + h - d, d, d, 90, 90);
-                path.CloseFigure();
-                g.DrawPath(pen, path);
+                using (var ia = new ImageAttributes())
+                {
+                    ia.SetColorMatrix(new ColorMatrix { Matrix33 = minAlpha });
+                    g.DrawImage(appIcon, new Rectangle((int)x, (int)y, (int)size, (int)size), 0, 0, appIcon.Width, appIcon.Height, GraphicsUnit.Pixel, ia);
+                }
+            }
+            else
+            {
+                g.DrawImage(appIcon, x, y, size, size);
             }
         }
 

@@ -1,6 +1,11 @@
 export type Lang = "ar" | "en";
 export type TabId = "deck" | "windows" | "monitors" | "appearance";
 
+export type KeyBorderStyle = "full" | "top_bar" | "bottom_bar" | "focus_only" | "none";
+export type KeyBgStyle = "solid" | "gradient" | "tinted";
+export type KeyLayout = "standard" | "icon_focus" | "compact";
+export type KeyTextAlign = "start" | "center";
+
 export interface DockConfig {
   leftDisplay: string;
   middleDisplay: string;
@@ -18,8 +23,22 @@ export interface DockConfig {
   midAccentHex: string;
   rightAccentHex: string;
   keyBgHex: string;
+  keyFocusBgHex: string;
   keyRadius: number;
   keyBorderWidth: number;
+  keySafeInset: number;
+  keyBorderStyle: KeyBorderStyle;
+  keyBgStyle: KeyBgStyle;
+  keyLayout: KeyLayout;
+  keyFontFamily: string;
+  keyFontScale: number;
+  keyTextAlign: KeyTextAlign;
+  minimizedOpacity: number;
+  showAppIcon: boolean;
+  showAppBadge: boolean;
+  showSecondaryLine: boolean;
+  showSlotTag: boolean;
+  showFocusDot: boolean;
   showFooterScreen: boolean;
   hiddenProcesses: string[];
   hiddenTitleKeywords: string[];
@@ -82,7 +101,7 @@ export interface McpLayer {
   is_visible?: boolean;
 }
 
-export type KeyRole = "slot" | "throw_mid_right" | "throw_left_right" | "maximize";
+export type KeyRole = "slot" | "throw_mid_right" | "throw_left_right" | "maximize" | "my-keyboard";
 export type KeyScreen = "left" | "mid";
 export type KeyMode = "stable" | "recent";
 
@@ -91,6 +110,7 @@ export interface KeySettings {
   screen?: KeyScreen;
   mode?: KeyMode;
   slot?: number;
+  customAccent?: string;
 }
 
 export interface McpAction {

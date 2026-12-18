@@ -33,11 +33,25 @@ const DEFAULT_CONFIG: DockConfig = {
   cssPreset: "obsidian",
   customCss: "",
   leftAccentHex: "#22D3EE",
-  midAccentHex: "#60A5FA",
+  midAccentHex: "#3B82F6",
   rightAccentHex: "#FBBF24",
-  keyBgHex: "#14171D",
+  keyBgHex: "#11151E",
+  keyFocusBgHex: "#182235",
   keyRadius: 14,
   keyBorderWidth: 5,
+  keySafeInset: 8,
+  keyBorderStyle: "full",
+  keyBgStyle: "solid",
+  keyLayout: "standard",
+  keyFontFamily: "Segoe UI",
+  keyFontScale: 100,
+  keyTextAlign: "start",
+  minimizedOpacity: 45,
+  showAppIcon: true,
+  showAppBadge: true,
+  showSecondaryLine: true,
+  showSlotTag: false,
+  showFocusDot: true,
   showFooterScreen: true,
   hiddenProcesses: [],
   hiddenTitleKeywords: [],
@@ -60,16 +74,10 @@ export function App() {
   const lang: Lang = draft.language === "en" ? "en" : "ar";
   const t = I18N[lang];
 
-  // Sync HTML dir/lang and live custom CSS
   useEffect(() => {
     document.documentElement.lang = lang;
     document.documentElement.dir = t.dir;
   }, [lang, t.dir]);
-
-  useEffect(() => {
-    const styleEl = document.getElementById("userCustomCss");
-    if (styleEl) styleEl.textContent = draft.customCss || "";
-  }, [draft.customCss]);
 
   const showToast = useCallback((text: string, tone: "success" | "error" | "info" = "success") => {
     const id = Date.now();
@@ -147,26 +155,28 @@ export function App() {
   ];
 
   return (
-    <div className="min-h-screen bg-bg pb-24 text-text">
+    <div className="min-h-screen pb-24 text-text">
+      {/* Signature Window Mentor Brand Top Accent Line (Shemagh Crimson → Glowing Eyes Cyan/Blue) */}
+      <div className="h-1 w-full bg-gradient-to-r from-crimson via-cyan to-blue" />
+
       <div className="mx-auto max-w-6xl px-4 py-5 sm:px-6">
-        {/* Header */}
+        {/* Branded Header */}
         <header className="mb-5 flex flex-wrap items-center justify-between gap-4 border-b border-border pb-4">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-cyan/40 bg-cyan/10 font-mono text-sm font-black text-cyan">
-              SD
+          <div className="flex items-center gap-3.5">
+            <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-2xl border border-white/10 bg-bg shadow-[0_0_20px_rgba(34,211,238,0.18)]">
+              <img src="./logo.png" alt="Window Mentor" className="h-full w-full object-cover" />
             </div>
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="text-lg font-extrabold tracking-tight text-text">{t.appTitle}</h1>
-                <span className="rounded-full border border-cyan/30 bg-cyan/10 px-2 py-0.5 font-mono text-[10px] font-bold text-cyan">
-                  v1.2.0
+                <span className="rounded-full border border-crimson/40 bg-crimson/15 px-2 py-0.5 font-mono text-[10px] font-bold text-rose-300">
+                  v1.3.0
                 </span>
               </div>
               <p className="text-xs text-muted">{t.appSub}</p>
             </div>
           </div>
 
-          {/* Language Switcher */}
           <div className="flex items-center gap-1.5 rounded-xl border border-border bg-card p-1">
             <Languages className="ms-1.5 h-3.5 w-3.5 text-muted" />
             {(["ar", "en"] as const).map((code) => (
@@ -175,7 +185,9 @@ export function App() {
                 type="button"
                 onClick={() => handleLanguageToggle(code)}
                 className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
-                  lang === code ? "bg-cyan text-bg" : "text-muted hover:text-text"
+                  lang === code
+                    ? "bg-gradient-to-r from-cyan to-blue text-bg"
+                    : "text-muted hover:text-text"
                 }`}
               >
                 {code === "ar" ? "العربية" : "English"}
@@ -185,7 +197,7 @@ export function App() {
         </header>
 
         {/* Tab Navigation */}
-        <nav className="mb-6 flex flex-wrap gap-2 rounded-2xl border border-border bg-card p-1.5">
+        <nav className="mb-6 flex flex-wrap gap-2 rounded-2xl border border-border bg-card/90 p-1.5 backdrop-blur-sm">
           {navItems.map(({ id, label, icon: Icon, badge }) => {
             const active = tab === id;
             return (
@@ -195,7 +207,7 @@ export function App() {
                 onClick={() => setTab(id)}
                 className={`flex flex-1 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold transition sm:flex-none ${
                   active
-                    ? "bg-sky-600 text-white shadow-sm"
+                    ? "bg-gradient-to-r from-cyan to-blue text-bg shadow-sm"
                     : "text-muted hover:bg-surface hover:text-text"
                 }`}
               >
@@ -204,7 +216,7 @@ export function App() {
                 {typeof badge === "number" && (
                   <span
                     className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] ${
-                      active ? "bg-white/20 text-white" : "bg-bg text-muted"
+                      active ? "bg-bg/25 text-bg" : "bg-bg text-muted"
                     }`}
                   >
                     {badge}
@@ -215,7 +227,6 @@ export function App() {
           })}
         </nav>
 
-        {/* Active Tab Content */}
         <main>
           {tab === "deck" && <DeckLayoutTab lang={lang} config={draft} onToast={showToast} />}
           {tab === "windows" && (
@@ -263,7 +274,7 @@ export function App() {
                 type="button"
                 onClick={handleSave}
                 disabled={saving}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 px-4 py-1.5 text-xs font-bold text-white transition hover:bg-sky-500 disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-cyan to-blue px-4 py-1.5 text-xs font-bold text-bg transition hover:brightness-110 disabled:opacity-50"
               >
                 <Save className="h-3.5 w-3.5" />
                 {t.saveAll}
@@ -281,7 +292,7 @@ export function App() {
               toast.tone === "success"
                 ? "border-green/40 bg-card/95 text-green"
                 : toast.tone === "error"
-                  ? "border-red/40 bg-card/95 text-red"
+                  ? "border-crimson/40 bg-card/95 text-rose-300"
                   : "border-cyan/40 bg-card/95 text-cyan"
             }`}
           >

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -62,7 +63,7 @@ namespace ScreenDock
 
             foreach (SlotContext sc in activeContexts.Values)
             {
-                if (sc.IsMaximizeToggle || !string.IsNullOrEmpty(sc.ThrowMode) || !string.IsNullOrEmpty(sc.ThrowToRef)) continue;
+                if (sc.IsKeyboardLang || sc.IsMaximizeToggle || !string.IsNullOrEmpty(sc.ThrowMode) || !string.IsNullOrEmpty(sc.ThrowToRef)) continue;
                 string disp = ConfigService.ResolveDisplay(sc.ScreenKey);
                 activeDisplays.Add(disp);
                 int req = sc.SlotIndex + 1;
@@ -88,6 +89,38 @@ namespace ScreenDock
 
             foreach (SlotContext sc in activeContexts.Values)
             {
+                if (sc.IsKeyboardLang)
+                {
+                    string langCode = "EN";
+                    string nativeName = "English";
+                    string cultureName = "en-US";
+                    try
+                    {
+                        uint pid;
+                        uint tid = (fg != IntPtr.Zero && Win32Native.IsWindow(fg)) ? Win32Native.GetWindowThreadProcessId(fg, out pid) : 0;
+                        IntPtr hkl = Win32Native.GetKeyboardLayout(tid);
+                        int langId = hkl.ToInt32() & 0xFFFF;
+                        if (langId != 0)
+                        {
+                            var ci = new CultureInfo(langId);
+                            langCode = ci.TwoLetterISOLanguageName.ToUpperInvariant();
+                            nativeName = ci.NativeName;
+                            int parenIdx = nativeName.IndexOf('(');
+                            if (parenIdx > 0) nativeName = nativeName.Substring(0, parenIdx).Trim();
+                            cultureName = ci.Name;
+                        }
+                    }
+                    catch { }
+
+                    string kbSig = "KBLANG|" + langCode + "|" + cultureName + "|" + (sc.CustomAccentHex ?? "");
+                    if (kbSig != sc.LastRenderSignature)
+                    {
+                        sc.LastRenderSignature = kbSig;
+                        await Program.SendImageAsync(sc.ContextId, KeyRenderer.RenderKeyboardLangDataUri(langCode, nativeName, cultureName, sc.CustomAccentHex), ct);
+                    }
+                    continue;
+                }
+
                 if (sc.IsMaximizeToggle)
                 {
                     bool fgMax = (fg != IntPtr.Zero && Win32Native.IsWindow(fg) && Win32Native.IsZoomed(fg));
