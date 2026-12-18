@@ -1,4 +1,4 @@
-# حكيم النوافذ — Window Mentor (v1.3.0)
+# حكيم النوافذ — Window Mentor (v1.4.0-beta.1)
 
 <p align="center">
   <img src="assets/window-mentor-logo.jpg" alt="حكيم النوافذ — Window Mentor Logo" width="180" />
@@ -12,7 +12,7 @@ Turn any number of Stream Deck keys into a live, OBS-safe window dock across **u
 
 ---
 
-## Features (v1.3.0)
+## Features (v1.4.0-beta.1)
 
 - **2 Native Stream Deck Actions (`Window Mentor Key` + `My Keyboard`):**
   - **Window Mentor Key:** Drag one unified action anywhere on any Stream Deck model and configure its Role, Monitor, Slot Type, Slot #, and Per-Key Accent Color right inside Stream Deck's branded Property Inspector (Arabic RTL default + English toggle).
@@ -53,6 +53,7 @@ Turn any number of Stream Deck keys into a live, OBS-safe window dock across **u
 
 ## Documentation
 
+- [Button Style SDK (v1)](docs/BUTTON_STYLE_SDK.md) — Custom JSON style packs & live `144×144` render API
 - [AI & Stream Deck 8.0 MCP Setup](docs/MCP_SETUP.md) & [`llms.txt`](llms.txt)
 - [Architecture & Internals](docs/ARCHITECTURE.md)
 - [Developer SDK & Optimization Guide](docs/SDK.md)
@@ -68,6 +69,7 @@ src/
   WindowManager.cs   # Enumeration, focus, cross-monitor throw, maximize toggle
   TitleParser.cs     # Smart IDE/browser/app title parsing & privacy blocklist
   SlotAssigner.cs    # Dynamic N-monitor / N-slot assignment, my-keyboard & diff refresh
+  ButtonStyleSdk.cs  # Button Style SDK v1 (schema, built-in & styles/*.json profiles)
   KeyRenderer.cs     # Anti-clipping 144×144 PNG rendering, Hardware Key Studio & icon cache
   DashboardServer.cs # Local HTTP server (127.0.0.1:29055) + static UI & MCP proxy
 dashboard/

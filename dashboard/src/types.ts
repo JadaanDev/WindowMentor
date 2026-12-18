@@ -1,9 +1,9 @@
 export type Lang = "ar" | "en";
 export type TabId = "deck" | "windows" | "monitors" | "appearance";
 
-export type KeyBorderStyle = "full" | "top_bar" | "bottom_bar" | "focus_only" | "none";
-export type KeyBgStyle = "solid" | "gradient" | "tinted";
-export type KeyLayout = "standard" | "icon_focus" | "compact";
+export type KeyBorderStyle = "full" | "top_bar" | "bottom_bar" | "left_bar" | "focus_only" | "double_ring" | "none";
+export type KeyBgStyle = "solid" | "gradient" | "tinted" | "radial_glow";
+export type KeyLayout = "standard" | "icon_focus" | "compact" | "split_badge";
 export type KeyTextAlign = "start" | "center";
 
 export interface DockConfig {
@@ -19,20 +19,29 @@ export interface DockConfig {
   language: Lang;
   cssPreset: string;
   customCss: string;
+  styleProfileId: string;
   leftAccentHex: string;
   midAccentHex: string;
   rightAccentHex: string;
+  keyboardArabicHex: string;
+  keyboardOtherHex: string;
   keyBgHex: string;
   keyFocusBgHex: string;
+  textHex: string;
+  secondaryTextHex: string;
   keyRadius: number;
   keyBorderWidth: number;
   keySafeInset: number;
   keyBorderStyle: KeyBorderStyle;
   keyBgStyle: KeyBgStyle;
+  headerAlpha: number;
+  focusGlow: boolean;
   keyLayout: KeyLayout;
   keyFontFamily: string;
   keyFontScale: number;
   keyTextAlign: KeyTextAlign;
+  iconSize: number;
+  uppercaseBadge: boolean;
   minimizedOpacity: number;
   showAppIcon: boolean;
   showAppBadge: boolean;

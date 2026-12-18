@@ -1,6 +1,18 @@
-import { useRef } from "react";
-import { Palette, Download, Upload, Sparkles, Sliders, Type, Eye } from "lucide-react";
-import { HARDWARE_STYLE_PRESETS, I18N } from "../i18n";
+import { useEffect, useRef, useState } from "react";
+import { Palette, Download, Upload, Sparkles, Sliders, Type, Eye, Save, Trash2, Layers } from "lucide-react";
+import { I18N } from "../i18n";
+import {
+  BUTTON_STYLE_SDK_VERSION,
+  configToStyleProfile,
+  deleteStyleProfile,
+  exportStyleProfile,
+  fetchStyleProfiles,
+  renderHardwarePreviews,
+  saveStyleProfile,
+  styleProfileToConfigPatch,
+  type ButtonStyleProfile,
+  type HardwarePreviewSet,
+} from "../sdk/buttonStyleSdk";
 import type { DockConfig, KeyBgStyle, KeyBorderStyle, KeyLayout, KeyTextAlign, Lang } from "../types";
 
 interface Props {
@@ -15,47 +27,74 @@ const FONT_OPTIONS = ["Segoe UI", "Cascadia Code", "Tahoma", "Arial", "Consolas"
 export function AppearanceTab({ lang, config, onUpdateConfig, onToast }: Props) {
   const t = I18N[lang];
   const fileRef = useRef<HTMLInputElement>(null);
+  const [profiles, setProfiles] = useState<ButtonStyleProfile[]>([]);
+  const [previews, setPreviews] = useState<HardwarePreviewSet | null>(null);
+  const [newProfileName, setNewProfileName] = useState("");
+  const [savingProfile, setSavingProfile] = useState(false);
 
-  const exportHardwareStyle = () => {
-    const stylePayload = {
-      leftAccentHex: config.leftAccentHex,
-      midAccentHex: config.midAccentHex,
-      rightAccentHex: config.rightAccentHex,
-      keyBgHex: config.keyBgHex,
-      keyFocusBgHex: config.keyFocusBgHex,
-      keySafeInset: config.keySafeInset,
-      keyRadius: config.keyRadius,
-      keyBorderWidth: config.keyBorderWidth,
-      keyBorderStyle: config.keyBorderStyle,
-      keyBgStyle: config.keyBgStyle,
-      keyLayout: config.keyLayout,
-      keyFontFamily: config.keyFontFamily,
-      keyFontScale: config.keyFontScale,
-      keyTextAlign: config.keyTextAlign,
-      minimizedOpacity: config.minimizedOpacity,
-      showAppIcon: config.showAppIcon,
-      showAppBadge: config.showAppBadge,
-      showSecondaryLine: config.showSecondaryLine,
-      showSlotTag: config.showSlotTag,
-      showFocusDot: config.showFocusDot,
-      showFooterScreen: config.showFooterScreen,
-    };
-    const blob = new Blob([JSON.stringify(stylePayload, null, 2)], { type: "application/json" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = "window-mentor-hardware-style.json";
-    a.click();
+  // Load SDK profiles on mount
+  useEffect(() => {
+    fetchStyleProfiles()
+      .then((res) => setProfiles(res.profiles || []))
+      .catch(() => {});
+  }, []);
+
+  // Debounced pixel-exact C# 144x144 PNG preview from Button Style SDK
+  useEffect(() => {
+    const profile = configToStyleProfile(config);
+    const timer = setTimeout(() => {
+      renderHardwarePreviews(profile)
+        .then((p) => setPreviews(p))
+        .catch(() => {});
+    }, 120);
+    return () => clearTimeout(timer);
+  }, [config]);
+
+  const handleApplyProfile = (p: ButtonStyleProfile) => {
+    onUpdateConfig(styleProfileToConfigPatch(p));
   };
 
-  const importHardwareStyle = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleSaveAsProfile = async () => {
+    const name = newProfileName.trim();
+    if (!name) return;
+    setSavingProfile(true);
+    try {
+      const id = name
+        .toLowerCase()
+        .replace(/[^a-z0-9\-_]+/g, "-")
+        .replace(/^-+|-+$/g, "") || `style-${Date.now()}`;
+      const profile = configToStyleProfile(config, { id, name, author: "User" });
+      const res = await saveStyleProfile(profile);
+      setProfiles(res.profiles || []);
+      onUpdateConfig({ styleProfileId: res.profile.id });
+      setNewProfileName("");
+      onToast(t.saved, "success");
+    } catch {
+      onToast(t.errorSave, "error");
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
+  const handleDeleteProfile = async (id: string) => {
+    try {
+      const res = await deleteStyleProfile(id);
+      setProfiles(res.profiles || []);
+      onToast(t.saved, "info");
+    } catch {
+      onToast(t.errorSave, "error");
+    }
+  };
+
+  const handleImportStyle = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {
       try {
-        const data = JSON.parse(String(reader.result));
+        const data = JSON.parse(String(reader.result)) as ButtonStyleProfile;
         if (data && typeof data === "object") {
-          onUpdateConfig(data);
+          onUpdateConfig(styleProfileToConfigPatch(data));
           onToast(t.saved, "success");
         }
       } catch {
@@ -65,72 +104,32 @@ export function AppearanceTab({ lang, config, onUpdateConfig, onToast }: Props) 
     reader.readAsText(file);
   };
 
-  const insetPx = Math.round(((config.keySafeInset ?? 8) / 144) * 116);
-  const borderPx = Math.max(1, Math.round(((config.keyBorderWidth ?? 5) / 144) * 116));
-  const radiusPx = Math.round(((config.keyRadius ?? 14) / 144) * 116);
-  const scaleFactor = (config.keyFontScale || 100) / 100;
-  const borderStyle = config.keyBorderStyle || "full";
-  const bgStyle = config.keyBgStyle || "solid";
-  const layout = config.keyLayout || "standard";
-  const alignCenter = config.keyTextAlign === "center";
-
-  const getCardBgStyle = (baseHex: string, accentHex: string): React.CSSProperties => {
-    if (bgStyle === "gradient") {
-      return { background: `linear-gradient(180deg, ${baseHex}ee 0%, #05070b 100%)` };
-    }
-    if (bgStyle === "tinted") {
-      return { background: `linear-gradient(180deg, ${accentHex}2a 0%, ${baseHex} 100%)` };
-    }
-    return { backgroundColor: baseHex };
-  };
-
-  const getBorderProps = (accentHex: string, focused: boolean): React.CSSProperties => {
-    if (borderStyle === "none") return {};
-    if (borderStyle === "focus_only" && !focused) return {};
-    if (borderStyle === "top_bar") {
-      return {
-        borderTop: `${Math.max(3, borderPx + 1)}px solid ${accentHex}`,
-        borderLeft: `1px solid ${accentHex}33`,
-        borderRight: `1px solid ${accentHex}33`,
-        borderBottom: `1px solid ${accentHex}33`,
-      };
-    }
-    if (borderStyle === "bottom_bar") {
-      return {
-        borderBottom: `${Math.max(3, borderPx + 1)}px solid ${accentHex}`,
-        borderLeft: `1px solid ${accentHex}33`,
-        borderRight: `1px solid ${accentHex}33`,
-        borderTop: `1px solid ${accentHex}33`,
-      };
-    }
-    return {
-      border: `${focused ? borderPx : Math.max(1, borderPx - 1)}px solid ${focused ? accentHex : `${accentHex}70`}`,
-    };
-  };
-
-  const footerSample = (scr: number, slot: string) => {
-    if (config.showFooterScreen && config.showSlotTag) return `Scr ${scr} · ${slot}`;
-    if (config.showFooterScreen) return `Screen ${scr}`;
-    if (config.showSlotTag) return slot;
-    return "";
-  };
+  const previewItems: Array<{ key: keyof HardwarePreviewSet; label: string }> = [
+    { key: "window_focused", label: "Active (S2)" },
+    { key: "window_idle", label: "Window (S1)" },
+    { key: "keyboard", label: "My Keyboard" },
+    { key: "throw", label: "Throw" },
+  ];
 
   return (
     <div className="space-y-5">
-      {/* Live 144x144 Hardware Keycap Preview + Hardware Style Presets */}
+      {/* Live Exact C# 144x144 PNG Preview + SDK Profile Manager */}
       <div className="rounded-2xl border border-border bg-card/90 p-5 shadow-sm backdrop-blur-sm">
         <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
           <div>
             <div className="flex items-center gap-2">
-              <Palette className="h-4 w-4 text-cyan" />
+              <Layers className="h-4 w-4 text-cyan" />
               <h2 className="text-sm font-bold tracking-wide text-cyan uppercase">{t.hwStyleTitle}</h2>
+              <span className="rounded-full border border-cyan/30 bg-cyan/10 px-2 py-0.5 font-mono text-[10px] font-bold text-cyan">
+                SDK v{BUTTON_STYLE_SDK_VERSION}
+              </span>
             </div>
             <p className="mt-1 text-xs text-muted">{t.hwStyleDesc}</p>
           </div>
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={exportHardwareStyle}
+              onClick={() => exportStyleProfile(configToStyleProfile(config))}
               className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-semibold text-text hover:border-cyan"
             >
               <Download className="h-3.5 w-3.5" />
@@ -144,11 +143,11 @@ export function AppearanceTab({ lang, config, onUpdateConfig, onToast }: Props) 
               <Upload className="h-3.5 w-3.5" />
               {t.importStyle}
             </button>
-            <input ref={fileRef} type="file" accept=".json" className="hidden" onChange={importHardwareStyle} />
+            <input ref={fileRef} type="file" accept=".json" className="hidden" onChange={handleImportStyle} />
           </div>
         </div>
 
-        {/* Live Preview Strip inside Simulated Physical Stream Deck Keycaps */}
+        {/* Exact C# Engine 144x144 PNG Preview Strip */}
         <div className="rounded-2xl border border-border bg-bg p-5">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs font-semibold text-text">{t.livePreview}</span>
@@ -156,208 +155,111 @@ export function AppearanceTab({ lang, config, onUpdateConfig, onToast }: Props) 
           </div>
 
           <div dir="ltr" className="flex flex-wrap items-center justify-center gap-5 py-2">
-            {/* Key 1: Focused Window (Left Screen) */}
-            {[
-              {
-                kind: "window" as const,
-                badge: "VS Code",
-                primary: "ScreenDock",
-                secondary: "KeyRenderer.cs",
-                scr: 2,
-                slot: "S1",
-                focused: true,
-                accent: config.leftAccentHex || "#22D3EE",
-              },
-              {
-                kind: "window" as const,
-                badge: "Chrome",
-                primary: "Window Mentor",
-                secondary: "GitHub Releases",
-                scr: 1,
-                slot: "S1",
-                focused: false,
-                accent: config.midAccentHex || "#3B82F6",
-              },
-            ].map((k, idx) => (
-              <div
-                key={idx}
-                className="relative h-[116px] w-[116px] overflow-hidden rounded-[20px] bg-black shadow-2xl ring-2 ring-white/10"
-                style={{ padding: `${insetPx}px`, fontFamily: config.keyFontFamily || "Segoe UI" }}
-              >
-                {/* Physical bezel crop guide */}
-                <div className="pointer-events-none absolute inset-[5px] rounded-[16px] border border-dashed border-white/15" />
-
-                <div
-                  className="flex h-full w-full flex-col justify-between overflow-hidden transition-all"
-                  style={{
-                    borderRadius: `${radiusPx}px`,
-                    ...getCardBgStyle(
-                      k.focused ? config.keyFocusBgHex || "#1A2434" : config.keyBgHex || "#11151E",
-                      k.accent
-                    ),
-                    ...getBorderProps(k.accent, k.focused),
-                  }}
-                >
-                  {layout === "icon_focus" ? (
-                    <div className="relative flex flex-1 flex-col items-center justify-center p-1.5 text-center">
-                      {k.focused && config.showFocusDot && (
-                        <span
-                          className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full"
-                          style={{ backgroundColor: k.accent }}
-                        />
-                      )}
-                      {config.showAppIcon && (
-                        <div
-                          className="mb-1.5 flex h-9 w-9 items-center justify-center rounded-lg text-xs font-black"
-                          style={{ backgroundColor: `${k.accent}25`, color: k.accent }}
-                        >
-                          {k.badge.slice(0, 2)}
-                        </div>
-                      )}
-                      <span
-                        className="line-clamp-2 font-bold leading-tight text-white"
-                        style={{ fontSize: `${Math.round(10 * scaleFactor)}px` }}
-                      >
-                        {k.primary}
-                      </span>
-                    </div>
+            {previewItems.map(({ key, label }) => (
+              <div key={key} className="flex flex-col items-center gap-2">
+                <div className="relative h-[120px] w-[120px] overflow-hidden rounded-[22px] bg-black shadow-2xl ring-2 ring-white/10">
+                  {previews?.[key] ? (
+                    <img
+                      src={previews[key]}
+                      alt={label}
+                      className="h-full w-full object-contain"
+                    />
                   ) : (
-                    <>
-                      {layout === "standard" && (config.showAppIcon || config.showAppBadge || config.showFocusDot) && (
-                        <div
-                          className="flex items-center justify-between px-1.5 py-1"
-                          style={{ backgroundColor: `${k.accent}${k.focused ? "33" : "1c"}` }}
-                        >
-                          <div className="flex min-w-0 items-center gap-1">
-                            {config.showAppIcon && (
-                              <span
-                                className="flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded text-[7px] font-black"
-                                style={{ backgroundColor: `${k.accent}35`, color: k.accent }}
-                              >
-                                {k.badge[0]}
-                              </span>
-                            )}
-                            {config.showAppBadge && (
-                              <span className="truncate text-[8px] font-bold text-slate-200">{k.badge}</span>
-                            )}
-                          </div>
-                          {k.focused && config.showFocusDot && (
-                            <span
-                              className="h-2 w-2 shrink-0 rounded-full shadow"
-                              style={{ backgroundColor: k.accent }}
-                            />
-                          )}
-                        </div>
-                      )}
-
-                      <div className={`flex flex-1 flex-col justify-center px-2 ${alignCenter ? "text-center" : "text-left"}`}>
-                        <div
-                          className="line-clamp-2 font-bold leading-tight text-white"
-                          style={{ fontSize: `${Math.round((layout === "compact" ? 11 : 10) * scaleFactor)}px` }}
-                        >
-                          {k.primary}
-                        </div>
-                        {config.showSecondaryLine && (
-                          <div
-                            className="mt-0.5 truncate text-slate-400"
-                            style={{ fontSize: `${Math.round(7.5 * scaleFactor)}px` }}
-                          >
-                            {k.secondary}
-                          </div>
-                        )}
-                      </div>
-                    </>
-                  )}
-
-                  {footerSample(k.scr, k.slot) && (
-                    <div
-                      className={`px-2 pb-1 text-[7.5px] font-bold ${alignCenter ? "text-center" : "text-right"}`}
-                      style={{ color: k.accent }}
-                    >
-                      {footerSample(k.scr, k.slot)}
+                    <div className="flex h-full w-full items-center justify-center text-[10px] text-muted">
+                      144×144
                     </div>
                   )}
+                  {/* Physical Stream Deck bezel crop guide */}
+                  <div className="pointer-events-none absolute inset-[6px] rounded-[16px] border border-dashed border-white/15" />
                 </div>
+                <span className="font-mono text-[10px] text-muted">{label}</span>
               </div>
             ))}
-
-            {/* Key 3: My Keyboard Preview */}
-            <div
-              className="relative h-[116px] w-[116px] overflow-hidden rounded-[20px] bg-black shadow-2xl ring-2 ring-white/10"
-              style={{ padding: `${insetPx}px`, fontFamily: config.keyFontFamily || "Segoe UI" }}
-            >
-              <div className="pointer-events-none absolute inset-[5px] rounded-[16px] border border-dashed border-white/15" />
-              <div
-                className="flex h-full w-full flex-col items-center justify-between overflow-hidden text-center"
-                style={{
-                  borderRadius: `${radiusPx}px`,
-                  ...getCardBgStyle(config.keyBgHex || "#11151E", "#E11D48"),
-                  ...getBorderProps("#E11D48", true),
-                }}
-              >
-                <div className="w-full bg-crimson/20 py-0.5 text-[7px] font-bold tracking-wider text-rose-400">
-                  KEYBOARD
-                </div>
-                <div className="font-black leading-none text-white" style={{ fontSize: `${Math.round(24 * scaleFactor)}px` }}>
-                  AR
-                </div>
-                <div className="text-[9px] font-bold text-rose-400">العربية</div>
-                <div className="pb-1 text-[7px] text-muted">{config.showFooterScreen ? "ar-SA" : ""}</div>
-              </div>
-            </div>
-
-            {/* Key 4: Throw Key Preview */}
-            <div
-              className="relative h-[116px] w-[116px] overflow-hidden rounded-[20px] bg-black shadow-2xl ring-2 ring-white/10"
-              style={{ padding: `${insetPx}px`, fontFamily: config.keyFontFamily || "Segoe UI" }}
-            >
-              <div className="pointer-events-none absolute inset-[5px] rounded-[16px] border border-dashed border-white/15" />
-              <div
-                className="flex h-full w-full flex-col items-center justify-between overflow-hidden py-2 text-center"
-                style={{
-                  borderRadius: `${radiusPx}px`,
-                  ...getCardBgStyle(config.keyBgHex || "#11151E", config.rightAccentHex || "#FBBF24"),
-                  ...getBorderProps(config.rightAccentHex || "#FBBF24", false),
-                }}
-              >
-                <div
-                  className="font-black"
-                  style={{ color: config.rightAccentHex || "#FBBF24", fontSize: `${Math.round(17 * scaleFactor)}px` }}
-                >
-                  1 → 3
-                </div>
-                <div className="text-[9px] font-bold text-slate-200">TO RIGHT</div>
-                <div className="text-[7px] text-muted">KEEP SIZE</div>
-              </div>
-            </div>
           </div>
         </div>
 
-        {/* Hardware Style Presets */}
-        <div className="mt-4">
-          <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-muted">
-            <Sparkles className="h-3.5 w-3.5 text-crimson" />
-            <span>{t.presetsTitle}</span>
-          </div>
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-            {HARDWARE_STYLE_PRESETS.map((p) => (
+        {/* SDK Style Profiles (Built-in + Custom styles/*.json) */}
+        <div className="mt-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-muted">
+              <Sparkles className="h-3.5 w-3.5 text-crimson" />
+              <span>{t.presetsTitle}</span>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                value={newProfileName}
+                onChange={(e) => setNewProfileName(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && handleSaveAsProfile()}
+                placeholder={t.saveProfilePlaceholder}
+                className="w-44 rounded-lg border border-border bg-bg px-3 py-1.5 text-xs text-text focus:border-cyan focus:outline-none"
+              />
               <button
-                key={p.id}
                 type="button"
-                onClick={() => onUpdateConfig(p.patch)}
-                className="rounded-xl border border-border bg-surface px-3 py-2.5 text-start text-xs font-semibold text-text transition hover:border-cyan hover:bg-cyan/5"
+                onClick={handleSaveAsProfile}
+                disabled={savingProfile || !newProfileName.trim()}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-cyan to-blue px-3 py-1.5 text-xs font-bold text-bg transition hover:brightness-110 disabled:opacity-50"
               >
-                {p.label[lang]}
+                <Save className="h-3.5 w-3.5" />
+                {t.saveProfileBtn}
               </button>
-            ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-5">
+            {profiles.map((p) => {
+              const active = config.styleProfileId === p.id;
+              return (
+                <div
+                  key={p.id}
+                  className={`group relative flex flex-col justify-between rounded-xl border p-3 transition ${
+                    active
+                      ? "border-cyan bg-cyan/10 ring-1 ring-cyan/30"
+                      : "border-border bg-surface hover:border-cyan/50"
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => handleApplyProfile(p)}
+                    className="flex flex-col items-start gap-2 text-start"
+                  >
+                    <div className="flex items-center gap-1.5">
+                      {[p.keyBgHex, p.leftAccentHex, p.midAccentHex, p.keyboardArabicHex].map((hex, i) => (
+                        <span
+                          key={i}
+                          className="h-3.5 w-3.5 rounded-full border border-white/15"
+                          style={{ backgroundColor: hex }}
+                        />
+                      ))}
+                    </div>
+                    <span className="truncate text-xs font-bold text-text">{p.name}</span>
+                    <span className="font-mono text-[10px] text-muted">
+                      {p.isBuiltin ? "built-in" : `styles/${p.id}.json`}
+                    </span>
+                  </button>
+
+                  {!p.isBuiltin && (
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteProfile(p.id)}
+                      title={t.deleteProfile}
+                      className="absolute top-2 end-2 rounded-md p-1 text-muted opacity-0 transition hover:bg-crimson/20 hover:text-rose-300 group-hover:opacity-100"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+              );
+            })}
           </div>
         </div>
       </div>
 
-      {/* Detailed Controls Grid */}
+      {/* Detailed SDK Controls Grid */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         {/* Colors & Geometry */}
-        <div className="rounded-2xl border border-border bg-card/90 p-5 space-y-5">
+        <div className="space-y-5 rounded-2xl border border-border bg-card/90 p-5">
           <div>
             <h3 className="mb-3 flex items-center gap-2 text-xs font-bold tracking-wide text-cyan uppercase">
               <Palette className="h-3.5 w-3.5" />
@@ -369,20 +271,24 @@ export function AppearanceTab({ lang, config, onUpdateConfig, onToast }: Props) 
                   ["leftAccentHex", t.colLeft, "#22D3EE"],
                   ["midAccentHex", t.colMid, "#3B82F6"],
                   ["rightAccentHex", t.colRight, "#FBBF24"],
+                  ["keyboardArabicHex", t.colKbAr, "#E11D48"],
+                  ["keyboardOtherHex", t.colKbOther, "#22D3EE"],
                   ["keyBgHex", t.colBg, "#11151E"],
                   ["keyFocusBgHex", t.colFocusBg, "#182235"],
+                  ["textHex", t.colText, "#F5F8FC"],
+                  ["secondaryTextHex", t.colSecText, "#A0B4CD"],
                 ] as const
               ).map(([field, label, fallback]) => (
                 <label
                   key={field}
-                  className="flex items-center justify-between gap-2 rounded-xl border border-border bg-surface px-3 py-2 text-xs font-medium text-text"
+                  className="flex items-center justify-between gap-2 rounded-xl border border-border bg-surface px-2.5 py-2 text-[11.5px] font-medium text-text"
                 >
                   <span className="truncate">{label}</span>
                   <input
                     type="color"
                     value={config[field] || fallback}
                     onChange={(e) => onUpdateConfig({ [field]: e.target.value })}
-                    className="h-7 w-9 shrink-0 cursor-pointer rounded border border-border bg-bg p-0.5"
+                    className="h-6 w-8 shrink-0 cursor-pointer rounded border border-border bg-bg p-0.5"
                   />
                 </label>
               ))}
@@ -395,7 +301,6 @@ export function AppearanceTab({ lang, config, onUpdateConfig, onToast }: Props) 
               {t.secGeometry}
             </h3>
             <div className="space-y-3">
-              {/* Safe Inset Slider */}
               <div className="rounded-xl border border-crimson/30 bg-crimson/5 p-3">
                 <div className="mb-1 flex items-center justify-between text-xs">
                   <span className="font-semibold text-text">{t.safeInset}</span>
@@ -411,33 +316,49 @@ export function AppearanceTab({ lang, config, onUpdateConfig, onToast }: Props) 
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div className="rounded-xl border border-border bg-surface p-3">
-                  <div className="mb-1 flex items-center justify-between text-xs">
-                    <span className="text-text">{t.cornerRadius}</span>
+              <div className="grid grid-cols-3 gap-2.5">
+                <div className="rounded-xl border border-border bg-surface p-2.5">
+                  <div className="mb-1 flex items-center justify-between text-[11px]">
+                    <span className="truncate text-text">{t.cornerRadius}</span>
                     <span className="font-mono text-cyan">{config.keyRadius ?? 14}px</span>
                   </div>
                   <input
                     type="range"
-                    min={2}
-                    max={28}
+                    min={0}
+                    max={32}
                     value={config.keyRadius ?? 14}
                     onChange={(e) => onUpdateConfig({ keyRadius: Number(e.target.value) })}
                     className="w-full cursor-pointer"
                   />
                 </div>
 
-                <div className="rounded-xl border border-border bg-surface p-3">
-                  <div className="mb-1 flex items-center justify-between text-xs">
-                    <span className="text-text">{t.borderWidth}</span>
-                    <span className="font-mono text-cyan">{config.keyBorderWidth ?? 5}px</span>
+                <div className="rounded-xl border border-border bg-surface p-2.5">
+                  <div className="mb-1 flex items-center justify-between text-[11px]">
+                    <span className="truncate text-text">{t.borderWidth}</span>
+                    <span className="font-mono text-cyan">{config.keyBorderWidth ?? 4}px</span>
                   </div>
                   <input
                     type="range"
                     min={1}
-                    max={9}
-                    value={config.keyBorderWidth ?? 5}
+                    max={10}
+                    value={config.keyBorderWidth ?? 4}
                     onChange={(e) => onUpdateConfig({ keyBorderWidth: Number(e.target.value) })}
+                    className="w-full cursor-pointer"
+                  />
+                </div>
+
+                <div className="rounded-xl border border-border bg-surface p-2.5">
+                  <div className="mb-1 flex items-center justify-between text-[11px]">
+                    <span className="truncate text-text">{t.headerAlpha}</span>
+                    <span className="font-mono text-cyan">{config.headerAlpha ?? 34}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    step={2}
+                    value={config.headerAlpha ?? 34}
+                    onChange={(e) => onUpdateConfig({ headerAlpha: Number(e.target.value) })}
                     className="w-full cursor-pointer"
                   />
                 </div>
@@ -451,7 +372,7 @@ export function AppearanceTab({ lang, config, onUpdateConfig, onToast }: Props) 
                     onChange={(e) => onUpdateConfig({ keyBorderStyle: e.target.value as KeyBorderStyle })}
                     className="w-full rounded-lg border border-border bg-bg px-3 py-2 text-xs text-text focus:border-cyan focus:outline-none"
                   >
-                    {(["full", "top_bar", "bottom_bar", "focus_only", "none"] as const).map((st) => (
+                    {(["full", "top_bar", "bottom_bar", "left_bar", "focus_only", "double_ring", "none"] as const).map((st) => (
                       <option key={st} value={st}>
                         {t.borderStyles[st]}
                       </option>
@@ -462,11 +383,11 @@ export function AppearanceTab({ lang, config, onUpdateConfig, onToast }: Props) 
                 <div>
                   <label className="mb-1 block text-xs text-muted">{t.bgStyle}</label>
                   <select
-                    value={config.keyBgStyle || "solid"}
+                    value={config.keyBgStyle || "gradient"}
                     onChange={(e) => onUpdateConfig({ keyBgStyle: e.target.value as KeyBgStyle })}
                     className="w-full rounded-lg border border-border bg-bg px-3 py-2 text-xs text-text focus:border-cyan focus:outline-none"
                   >
-                    {(["solid", "gradient", "tinted"] as const).map((st) => (
+                    {(["solid", "gradient", "tinted", "radial_glow"] as const).map((st) => (
                       <option key={st} value={st}>
                         {t.bgStyles[st]}
                       </option>
@@ -474,12 +395,22 @@ export function AppearanceTab({ lang, config, onUpdateConfig, onToast }: Props) 
                   </select>
                 </div>
               </div>
+
+              <label className="flex cursor-pointer items-center justify-between rounded-xl border border-border bg-surface px-3.5 py-2.5 text-xs font-medium text-text">
+                <span>{t.focusGlow}</span>
+                <input
+                  type="checkbox"
+                  checked={config.focusGlow !== false}
+                  onChange={(e) => onUpdateConfig({ focusGlow: e.target.checked })}
+                  className="h-4 w-4 accent-cyan"
+                />
+              </label>
             </div>
           </div>
         </div>
 
         {/* Layout, Typography & Visible Elements */}
-        <div className="rounded-2xl border border-border bg-card/90 p-5 space-y-5">
+        <div className="space-y-5 rounded-2xl border border-border bg-card/90 p-5">
           <div>
             <h3 className="mb-3 flex items-center gap-2 text-xs font-bold tracking-wide text-cyan uppercase">
               <Type className="h-3.5 w-3.5" />
@@ -495,7 +426,7 @@ export function AppearanceTab({ lang, config, onUpdateConfig, onToast }: Props) 
                     onChange={(e) => onUpdateConfig({ keyLayout: e.target.value as KeyLayout })}
                     className="w-full rounded-lg border border-border bg-bg px-3 py-2 text-xs text-text focus:border-cyan focus:outline-none"
                   >
-                    {(["standard", "icon_focus", "compact"] as const).map((m) => (
+                    {(["standard", "icon_focus", "compact", "split_badge"] as const).map((m) => (
                       <option key={m} value={m}>
                         {t.layoutModes[m]}
                       </option>
@@ -519,16 +450,16 @@ export function AppearanceTab({ lang, config, onUpdateConfig, onToast }: Props) 
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div className="rounded-xl border border-border bg-surface p-3">
-                  <div className="mb-1 flex items-center justify-between text-xs">
-                    <span className="text-text">{t.fontScale}</span>
+              <div className="grid grid-cols-3 gap-2.5">
+                <div className="rounded-xl border border-border bg-surface p-2.5">
+                  <div className="mb-1 flex items-center justify-between text-[11px]">
+                    <span className="truncate text-text">{t.fontScale}</span>
                     <span className="font-mono text-cyan">{config.keyFontScale ?? 100}%</span>
                   </div>
                   <input
                     type="range"
-                    min={80}
-                    max={130}
+                    min={75}
+                    max={135}
                     step={5}
                     value={config.keyFontScale ?? 100}
                     onChange={(e) => onUpdateConfig({ keyFontScale: Number(e.target.value) })}
@@ -536,15 +467,31 @@ export function AppearanceTab({ lang, config, onUpdateConfig, onToast }: Props) 
                   />
                 </div>
 
-                <div className="rounded-xl border border-border bg-surface p-3">
-                  <div className="mb-1 flex items-center justify-between text-xs">
-                    <span className="text-text">{t.minOpacity}</span>
+                <div className="rounded-xl border border-border bg-surface p-2.5">
+                  <div className="mb-1 flex items-center justify-between text-[11px]">
+                    <span className="truncate text-text">{t.iconSize}</span>
+                    <span className="font-mono text-cyan">{config.iconSize ?? 22}px</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={16}
+                    max={48}
+                    step={2}
+                    value={config.iconSize ?? 22}
+                    onChange={(e) => onUpdateConfig({ iconSize: Number(e.target.value) })}
+                    className="w-full cursor-pointer"
+                  />
+                </div>
+
+                <div className="rounded-xl border border-border bg-surface p-2.5">
+                  <div className="mb-1 flex items-center justify-between text-[11px]">
+                    <span className="truncate text-text">{t.minOpacity}</span>
                     <span className="font-mono text-cyan">{config.minimizedOpacity ?? 45}%</span>
                   </div>
                   <input
                     type="range"
-                    min={25}
-                    max={80}
+                    min={20}
+                    max={85}
                     step={5}
                     value={config.minimizedOpacity ?? 45}
                     onChange={(e) => onUpdateConfig({ minimizedOpacity: Number(e.target.value) })}
@@ -577,6 +524,16 @@ export function AppearanceTab({ lang, config, onUpdateConfig, onToast }: Props) 
                   ))}
                 </div>
               </div>
+
+              <label className="flex cursor-pointer items-center justify-between rounded-xl border border-border bg-surface px-3.5 py-2.5 text-xs font-medium text-text">
+                <span>{t.uppercaseBadge}</span>
+                <input
+                  type="checkbox"
+                  checked={Boolean(config.uppercaseBadge)}
+                  onChange={(e) => onUpdateConfig({ uppercaseBadge: e.target.checked })}
+                  className="h-4 w-4 accent-cyan"
+                />
+              </label>
             </div>
           </div>
 

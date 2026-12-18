@@ -32,20 +32,29 @@ const DEFAULT_CONFIG: DockConfig = {
   language: "ar",
   cssPreset: "obsidian",
   customCss: "",
+  styleProfileId: "window-mentor",
   leftAccentHex: "#22D3EE",
   midAccentHex: "#3B82F6",
   rightAccentHex: "#FBBF24",
+  keyboardArabicHex: "#E11D48",
+  keyboardOtherHex: "#22D3EE",
   keyBgHex: "#11151E",
   keyFocusBgHex: "#182235",
+  textHex: "#F5F8FC",
+  secondaryTextHex: "#A0B4CD",
   keyRadius: 14,
-  keyBorderWidth: 5,
+  keyBorderWidth: 4,
   keySafeInset: 8,
   keyBorderStyle: "full",
-  keyBgStyle: "solid",
+  keyBgStyle: "gradient",
+  headerAlpha: 34,
+  focusGlow: true,
   keyLayout: "standard",
   keyFontFamily: "Segoe UI",
   keyFontScale: 100,
   keyTextAlign: "start",
+  iconSize: 22,
+  uppercaseBadge: false,
   minimizedOpacity: 45,
   showAppIcon: true,
   showAppBadge: true,
@@ -170,7 +179,7 @@ export function App() {
               <div className="flex items-center gap-2">
                 <h1 className="text-lg font-extrabold tracking-tight text-text">{t.appTitle}</h1>
                 <span className="rounded-full border border-crimson/40 bg-crimson/15 px-2 py-0.5 font-mono text-[10px] font-bold text-rose-300">
-                  v1.3.0
+                  v1.4.0-beta.1
                 </span>
               </div>
               <p className="text-xs text-muted">{t.appSub}</p>

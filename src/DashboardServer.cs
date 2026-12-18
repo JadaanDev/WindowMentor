@@ -149,6 +149,66 @@ namespace ScreenDock
                     return;
                 }
 
+                if (method == "GET" && path == "/api/styles")
+                {
+                    await WriteJsonAsync(ctx, 200, new
+                    {
+                        schemaVersion = ButtonStyleSdk.SchemaVersion,
+                        activeProfileId = ConfigService.Current.styleProfileId ?? "window-mentor",
+                        profiles = ButtonStyleSdk.GetAllProfiles()
+                    });
+                    return;
+                }
+
+                if (method == "POST" && path == "/api/styles/save")
+                {
+                    using (var sr = new StreamReader(ctx.Request.InputStream, Encoding.UTF8))
+                    {
+                        var profile = Json.Deserialize<ButtonStyleProfile>(await sr.ReadToEndAsync());
+                        if (profile != null)
+                        {
+                            var saved = ButtonStyleSdk.SaveUserProfile(profile);
+                            await WriteJsonAsync(ctx, 200, new { ok = true, profile = saved, profiles = ButtonStyleSdk.GetAllProfiles() });
+                            return;
+                        }
+                    }
+                    await WriteJsonAsync(ctx, 400, new { ok = false, error = "Invalid style profile" });
+                    return;
+                }
+
+                if (method == "POST" && path == "/api/styles/delete")
+                {
+                    using (var sr = new StreamReader(ctx.Request.InputStream, Encoding.UTF8))
+                    {
+                        var req = Json.Deserialize<Dictionary<string, object>>(await sr.ReadToEndAsync());
+                        string id = req != null && req.ContainsKey("id") ? Convert.ToString(req["id"]) : "";
+                        bool deleted = ButtonStyleSdk.DeleteUserProfile(id);
+                        await WriteJsonAsync(ctx, 200, new { ok = deleted, profiles = ButtonStyleSdk.GetAllProfiles() });
+                        return;
+                    }
+                }
+
+                if (method == "POST" && path == "/api/styles/render-preview")
+                {
+                    using (var sr = new StreamReader(ctx.Request.InputStream, Encoding.UTF8))
+                    {
+                        var profile = Json.Deserialize<ButtonStyleProfile>(await sr.ReadToEndAsync());
+                        if (profile == null) profile = ButtonStyleSdk.FromConfig(ConfigService.Current);
+                        await WriteJsonAsync(ctx, 200, new
+                        {
+                            ok = true,
+                            previews = new
+                            {
+                                window_focused = KeyRenderer.RenderPreviewDataUri(profile, "window_focused"),
+                                window_idle = KeyRenderer.RenderPreviewDataUri(profile, "window_idle"),
+                                keyboard = KeyRenderer.RenderPreviewDataUri(profile, "keyboard"),
+                                @throw = KeyRenderer.RenderPreviewDataUri(profile, "throw")
+                            }
+                        });
+                        return;
+                    }
+                }
+
                 if (method == "POST" && path == "/api/config")
                 {
                     using (var sr = new StreamReader(ctx.Request.InputStream, Encoding.UTF8))
