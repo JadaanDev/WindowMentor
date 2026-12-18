@@ -18,8 +18,8 @@ Instead of dragging 15 buttons onto your Stream Deck one by one, your AI assista
 
 Once ScreenDock is installed and Stream Deck is running, paste this into your AI assistant:
 
-> **Prompt:**
-> *"Connect to my Stream Deck MCP (`http://127.0.0.1:29001/mcp`) and check `http://127.0.0.1:29055/api/state` for my monitors. Arrange the ScreenDock actions (`com.mdj.screendock.*`) cleanly on my active Stream Deck page to fit my device's button grid, and make sure `1Password` and `Discord` are in the privacy blocklist."*
+> **Prompt (Layout + Styling):**
+> *"Read `llms.txt`, connect to my Stream Deck MCP (`http://127.0.0.1:29001/mcp`), and check `http://127.0.0.1:29055/api/state`. Arrange Window Mentor keys (`com.mdj.screendock.key` + `com.mdj.screendock.my-keyboard`) cleanly on my active page, make sure `1Password` and `Discord` are hidden, and create a sleek high-contrast button style pack via `POST /api/styles/save`."*
 
 ---
 
@@ -45,3 +45,9 @@ When `enableDashboard` is `true` (default), ScreenDock exposes a local-only HTTP
 | `/api/config` | `POST` | Update and hot-reload `config.json` |
 | `/api/privacy/toggle` | `POST` | Toggle a process name in `hiddenProcesses` (`{"process": "WhatsApp"}`) |
 | `/api/focus` | `POST` | Focus a window by HWND (`{"hwnd": 123456}`) |
+| `/api/styles` | `GET` | List all Button Style SDK v1 profiles (built-in + `styles/*.json`) |
+| `/api/styles/save` | `POST` | Validate & save a custom `ButtonStyleProfile` to `styles/<id>.json` |
+| `/api/styles/delete` | `POST` | Delete a custom profile (`{"id": "my-style"}`) |
+| `/api/styles/render-preview` | `POST` | Render exact `144×144` PNG previews (`window_focused`, `window_idle`, `keyboard`, `throw`) |
+
+You can also open the standalone auto-saving JSON SDK Editor directly in a browser tab at `http://127.0.0.1:29055/?view=style-sdk`.

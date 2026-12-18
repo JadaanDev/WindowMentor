@@ -18,6 +18,7 @@ import { DeckLayoutTab } from "./components/DeckLayoutTab";
 import { WindowsPrivacyTab } from "./components/WindowsPrivacyTab";
 import { MonitorsControlsTab } from "./components/MonitorsControlsTab";
 import { AppearanceTab } from "./components/AppearanceTab";
+import { StyleJsonEditorPage } from "./components/StyleJsonEditorPage";
 
 const DEFAULT_CONFIG: DockConfig = {
   leftDisplay: "auto",
@@ -67,6 +68,19 @@ const DEFAULT_CONFIG: DockConfig = {
 };
 
 export function App() {
+  const isJsonSdkView =
+    typeof window !== "undefined" &&
+    (new URLSearchParams(window.location.search).get("view") === "style-sdk" ||
+      window.location.hash === "#style-sdk");
+
+  if (isJsonSdkView) {
+    return <StyleJsonEditorPage />;
+  }
+
+  return <DashboardShell />;
+}
+
+function DashboardShell() {
   const [tab, setTab] = useState<TabId>("deck");
   const [state, setState] = useState<DashboardState | null>(null);
   const [draft, setDraft] = useState<DockConfig>(DEFAULT_CONFIG);

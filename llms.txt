@@ -1,28 +1,86 @@
-# ScreenDock — LLM & MCP Integration Reference
+# Window Mentor (حكيم النوافذ / ScreenDock) — LLM, Agent & MCP Reference (v1.4)
 
-> Native Windows multi-monitor window dock for Elgato Stream Deck (v6.4+ / 8.0+).
-> Provides 3 Stable + 3 Most-Recent live window slots per monitor, double-tap cross-monitor throwing, 100% Maximize/Restore toggle, Right/Utility screen throw buttons, smart IDE/browser title parsing, and an OBS-safe privacy blocklist.
+> Native Windows multi-monitor window command center, live keyboard language switcher (`my-keyboard`), and Button Style SDK v1 for Elgato Stream Deck (v6.4+ / 8.0+).
+> Local Dashboard: `http://127.0.0.1:29055/`
+> Live SDK `.json` Editor (auto-save + exact 144×144 C# PNG preview): `http://127.0.0.1:29055/?view=style-sdk`
 
-## Stream Deck Action UUIDs
-- Left Monitor (Stable 1-3): `com.mdj.screendock.left.stable.1`, `com.mdj.screendock.left.stable.2`, `com.mdj.screendock.left.stable.3`
-- Left Monitor (Recent 1-3): `com.mdj.screendock.left.recent.1`, `com.mdj.screendock.left.recent.2`, `com.mdj.screendock.left.recent.3`
-- Middle Monitor (Stable 1-3): `com.mdj.screendock.mid.stable.1`, `com.mdj.screendock.mid.stable.2`, `com.mdj.screendock.mid.stable.3`
-- Middle Monitor (Recent 1-3): `com.mdj.screendock.mid.recent.1`, `com.mdj.screendock.mid.recent.2`, `com.mdj.screendock.mid.recent.3`
-- Throw Middle <-> Right: `com.mdj.screendock.throw.mid.right`
-- Throw Left <-> Right: `com.mdj.screendock.throw.left.right`
-- 100% Maximize / Restore Toggle: `com.mdj.screendock.maximize.toggle`
+## 1. Stream Deck Action UUIDs (v1.4)
+- **Unified Action (Recommended):** `com.mdj.screendock.key`
+  - Settings payload:
+    - `role`: `"slot"` | `"my-keyboard"` | `"throw_pair"` | `"throw_mid_right"` | `"throw_left_right"` | `"maximize"`
+    - `screen`: `"left"` | `"mid"` | `"right"` | `"\\.\DISPLAYx"` (for `role: "slot"`)
+    - `mode`: `"stable"` | `"recent"`
+    - `slot`: `1..50`
+    - `throwFrom` / `throwTo`: `"left"` | `"mid"` | `"right"` | `"\\.\DISPLAYx"` (for `role: "throw_pair"`)
+    - `customAccent`: optional hex override per key (e.g. `"#E11D48"`)
+- **Dedicated Keyboard Language Action:** `com.mdj.screendock.my-keyboard`
+  - Displays the active window's keyboard language (`AR` / `EN` / etc. + native name + locale) and switches keyboard layout on tap.
+  - Optional setting: `customAccent` (hex).
+- **Legacy UUIDs (still supported):**
+  - `com.mdj.screendock.left.stable.1..3`, `com.mdj.screendock.left.recent.1..3`
+  - `com.mdj.screendock.mid.stable.1..3`, `com.mdj.screendock.mid.recent.1..3`
+  - `com.mdj.screendock.throw.mid.right`, `com.mdj.screendock.throw.left.right`, `com.mdj.screendock.maximize.toggle`
 
-## Local HTTP Control & Discovery API (`http://127.0.0.1:29055`)
+## 2. Local HTTP Control & Button Style SDK API (`http://127.0.0.1:29055`)
+Agents and scripts have full freedom to inspect, create, preview, save, and apply hardware button styles and layouts:
+
 - `GET /api/state` -> `{ config, monitors, resolved, windows }`
 - `GET /api/monitors` -> `{ monitors, resolved }`
-- `POST /api/config` -> Update and hot-reload `config.json` (`leftDisplay`, `middleDisplay`, `rightDisplay`, `showMinimized`, `doubleTapWindowMs`, `longPressMinimizeMs`, `pollIntervalMs`, `hiddenProcesses`, `hiddenTitleKeywords`)
+- `POST /api/config` -> Update and hot-reload `config.json` (immediately re-renders all active Stream Deck hardware keys)
 - `POST /api/privacy/toggle` -> `{ "process": "<name>" }` toggles process in `hiddenProcesses`
 - `POST /api/focus` -> `{ "hwnd": <int64> }` focuses and raises the target window
+- `GET /api/styles` -> `{ schemaVersion: 1, activeProfileId, profiles: ButtonStyleProfile[] }` (5 built-in + custom `styles/*.json`)
+- `POST /api/styles/save` -> Validates, normalizes, and saves a custom `ButtonStyleProfile` to `styles/<id>.json`
+- `POST /api/styles/delete` -> `{ "id": "<profile-id>" }` deletes a custom user profile from `styles/`
+- `POST /api/styles/render-preview` -> Accepts a `ButtonStyleProfile` JSON and returns `{ ok: true, previews: { window_focused, window_idle, keyboard, throw } }` as exact `144×144` PNG data URIs rendered by the C# `KeyRenderer` engine
 
-## Stream Deck 8.0 MCP Placement Pattern
-1. Call `generation_start`, `device_list`, `profile_list`, and `layer_list` on Stream Deck 8.0 MCP (`http://127.0.0.1:29001/mcp`).
-2. Inspect `button_layout` (`rows`, `columns`) for the user's Stream Deck model (Mini 3x2, MK.2 5x3, XL 8x4, Mobile 6x8).
-3. Adapt placement using `action_place` with `action_type` set to the ScreenDock UUIDs above.
-   - For 15-key (5x3): 2x2 or 3x2 Left + Middle slots + `maximize.toggle`.
-   - For 32-key (8x4) or 48-key (6x8): Full 6 Left + 6 Middle slots + `throw.mid.right`, `throw.left.right`, `maximize.toggle`.
-4. Query `http://127.0.0.1:29055/api/monitors` if needed to verify monitor ordering and update `/api/config`.
+## 3. Button Style SDK v1 JSON Schema (`ButtonStyleProfile`)
+```json
+{
+  "schemaVersion": 1,
+  "id": "my-custom-style",
+  "name": "My Custom Style",
+  "author": "AI Agent",
+  "leftAccentHex": "#22D3EE",
+  "midAccentHex": "#3B82F6",
+  "rightAccentHex": "#FBBF24",
+  "keyboardArabicHex": "#E11D48",
+  "keyboardOtherHex": "#22D3EE",
+  "keyBgHex": "#11151E",
+  "keyFocusBgHex": "#182235",
+  "textHex": "#F5F8FC",
+  "secondaryTextHex": "#A0B4CD",
+  "keyBgStyle": "solid | gradient | tinted | radial_glow",
+  "headerAlpha": 34,
+  "minimizedOpacity": 45,
+  "keySafeInset": 8,
+  "keyRadius": 14,
+  "keyBorderWidth": 4,
+  "keyBorderStyle": "full | top_bar | bottom_bar | left_bar | focus_only | double_ring | none",
+  "focusGlow": true,
+  "keyLayout": "standard | icon_focus | compact | split_badge",
+  "keyFontFamily": "Segoe UI",
+  "keyFontScale": 100,
+  "keyTextAlign": "start | center",
+  "iconSize": 22,
+  "uppercaseBadge": false,
+  "showAppIcon": true,
+  "showAppBadge": true,
+  "showSecondaryLine": true,
+  "showSlotTag": false,
+  "showFocusDot": true,
+  "showFooterScreen": true
+}
+```
+> Tip: Always keep `keySafeInset` between `7` and `10` for physical Stream Deck devices so hardware keycap bezels never clip rounded corners.
+
+## 4. Autonomous Agent Workflow (Styling + MCP Layout)
+1. **Styling a User's Stream Deck:**
+   - Call `GET http://127.0.0.1:29055/api/styles` to inspect built-in and existing user profiles.
+   - Craft a `ButtonStyleProfile` JSON matching the user's aesthetic request (minimal, neon, high-contrast, icon-only, compact IDE, etc.).
+   - Verify rendering with `POST /api/styles/render-preview`.
+   - Persist as a reusable pack with `POST /api/styles/save` and apply live by merging its fields into `POST /api/config`.
+   - Optionally direct the user to `http://127.0.0.1:29055/?view=style-sdk` to live-tweak the JSON with auto-save.
+2. **Arranging Stream Deck Pages via MCP (`http://127.0.0.1:29001/mcp`):**
+   - Call `generation_start`, `device_list`, `profile_list`, and `layer_list`.
+   - Place `com.mdj.screendock.key` (slots, throw pairs, maximize) and `com.mdj.screendock.my-keyboard` via `action_place` tailored to the device's `columns × rows`.

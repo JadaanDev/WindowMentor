@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Palette, Download, Upload, Sparkles, Sliders, Type, Eye, Save, Trash2, Layers } from "lucide-react";
+import { Palette, Download, Upload, Sparkles, Sliders, Type, Eye, Save, Trash2, Layers, Braces, ExternalLink } from "lucide-react";
 import { I18N } from "../i18n";
 import {
   BUTTON_STYLE_SDK_VERSION,
@@ -126,7 +126,17 @@ export function AppearanceTab({ lang, config, onUpdateConfig, onToast }: Props) 
             </div>
             <p className="mt-1 text-xs text-muted">{t.hwStyleDesc}</p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <a
+              href="?view=style-sdk"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-cyan/40 bg-cyan/10 px-3 py-1.5 text-xs font-bold text-cyan transition hover:bg-cyan/20"
+            >
+              <Braces className="h-3.5 w-3.5" />
+              {t.openJsonEditor}
+              <ExternalLink className="h-3 w-3 opacity-80" />
+            </a>
             <button
               type="button"
               onClick={() => exportStyleProfile(configToStyleProfile(config))}
