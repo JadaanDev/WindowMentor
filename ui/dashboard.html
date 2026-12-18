@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>حكيم النوافذ — Window Mentor</title>
+  <link rel="stylesheet" href="/dashboard.css" />
+  <style id="userCustomCss"></style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1 id="tTitle">حكيم النوافذ — لوحة التحكم</h1>
+        <div class="sub" id="tSub">إدارة صفحات ستريم ديك، تصميم الأزرار الحقيقية، الشاشات، الخصوصية، والـ CSS المخصّص</div>
+      </div>
+      <div style="display:flex; align-items:center; gap:10px;">
+        <div id="toast" class="toast"></div>
+        <select id="langSelect" onchange="changeLanguage(this.value)">
+          <option value="ar">العربية</option>
+          <option value="en">English</option>
+        </select>
+      </div>
+    </header>
+
+    <div class="card">
+      <h2>
+        <span id="tDeckHead">التحكم في صفحات ستريم ديك (MCP)</span>
+        <button onclick="initMcp()" id="tReconnect">إعادة الاتصال</button>
+      </h2>
+      <div class="toolbar">
+        <select id="deviceSel" onchange="onDeviceChange()"></select>
+        <select id="profileSel" onchange="onProfileChange()"></select>
+        <select id="pageSel" onchange="onPageChange()"></select>
+        <span id="mcpStatus" style="font-size:12px; color:var(--muted);">...</span>
+      </div>
+
+      <div class="deck-layout">
+        <div class="deck-grid" id="deckGrid"></div>
+        <div class="inspector-box" id="slotInspector">
+          <div style="font-weight:700; margin-bottom:8px; color:var(--amber);" id="selLabel">اختر أي زر من الشبكة</div>
+          <div id="slotEditor" style="display:none;">
+            <div class="row">
+              <label id="tEdRole">الوظيفة</label>
+              <select id="edRole" onchange="toggleEdSlot()">
+                <option value="slot">خانة نافذة</option>
+                <option value="throw_mid_right">نقل: الوسط ↔ اليمين</option>
+                <option value="throw_left_right">نقل: اليسار ↔ اليمين</option>
+                <option value="maximize">تكبير 100%</option>
+              </select>
+            </div>
+            <div id="edSlotFields">
+              <div class="row">
+                <label id="tEdScreen">الشاشة</label>
+                <select id="edScreen">
+                  <option value="left">اليسرى (2)</option>
+                  <option value="mid">الوسطى (1)</option>
+                </select>
+              </div>
+              <div class="row">
+                <label id="tEdMode">النوع</label>
+                <select id="edMode">
+                  <option value="stable">ثابتة</option>
+                  <option value="recent">الأحدث</option>
+                </select>
+              </div>
+              <div class="row">
+                <label id="tEdSlot">الرقم</label>
+                <input type="number" id="edSlot" min="1" max="50" value="1" />
+              </div>
+            </div>
+            <div style="display:flex; gap:8px; margin-top:10px;">
+              <button class="primary" style="flex:1;" onclick="applySelectedKey()" id="tPlaceBtn">حفظ / وضع الزر</button>
+              <button class="danger" id="delKeyBtn" onclick="deleteSelectedKey()">حذف</button>
+            </div>
+          </div>
+          <div id="slotHint" style="font-size:12px; color:var(--muted);"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Physical Stream Deck Button Styling -->
+    <div class="card" style="margin-top:16px;">
+      <h2 id="tBtnStyleHead">تصميم أزرار الستريم ديك (تحديث مباشر)</h2>
+      <div class="style-grid">
+        <div class="style-chip"><span id="tColLeft">لون اليسار (2)</span><input type="color" id="leftAccentHex" value="#22D3EE" /></div>
+        <div class="style-chip"><span id="tColMid">لون الوسط (1)</span><input type="color" id="midAccentHex" value="#60A5FA" /></div>
+        <div class="style-chip"><span id="tColRight">لون اليمين (3)</span><input type="color" id="rightAccentHex" value="#FBBF24" /></div>
+        <div class="style-chip"><span id="tColBg">خلفية الزر</span><input type="color" id="keyBgHex" value="#14171D" /></div>
+        <div class="style-chip"><span id="tRadius">استدارة الحواف</span><input type="number" id="keyRadius" min="2" max="28" value="14" style="width:68px;" /></div>
+        <div class="style-chip"><span id="tBorderW">سمك الإطار</span><input type="number" id="keyBorderWidth" min="1" max="9" value="5" style="width:68px;" /></div>
+        <div class="style-chip"><span id="tFooterToggle">إظهار Screen #</span><input type="checkbox" id="showFooterScreen" checked /></div>
+      </div>
+      <button class="primary" onclick="saveConfig()" id="tApplyBtnStyle">تطبيق على الأزرار</button>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <h2 id="tWinHead">النوافذ المفتوحة حالياً</h2>
+        <div class="win-list" id="winList">...</div>
+      </div>
+
+      <div class="card">
+        <h2 id="tMonHead">الشاشات والإعدادات العامة</h2>
+        <div class="mon-strip" id="monStrip">...</div>
+        <div class="row"><label id="tLeft">اليسار (2)</label><select id="leftDisplay"></select></div>
+        <div class="row"><label id="tMid">الوسط (1)</label><select id="middleDisplay"></select></div>
+        <div class="row"><label id="tRight">اليمين (3)</label><select id="rightDisplay"></select></div>
+        <div class="row"><label id="tMin">إظهار المصغّرة</label><input type="checkbox" id="showMinimized" style="flex:0;" /></div>
+        <div class="row"><label id="tDbl">ضغط مزدوج (ms)</label><input type="number" id="doubleTapWindowMs" min="150" max="1000" step="25" /></div>
+        <div class="row"><label id="tLong">ضغط مطوّل (ms)</label><input type="number" id="longPressMinimizeMs" min="250" max="2000" step="50" /></div>
+        <div class="row"><label id="tHide">إخفاء تطبيقات</label><input type="text" id="hiddenProcesses" /></div>
+        <button class="primary" style="margin-top:6px;" onclick="saveConfig()" id="tSaveCfg">حفظ الإعدادات</button>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:16px;">
+      <h2>
+        <span id="tCssHead">مكتبة الـ CSS المخصّصة (الأزرار والواجهة)</span>
+        <div style="display:flex; gap:6px;">
+          <button onclick="exportCssLibrary()" id="tExportCss">تصدير</button>
+          <button onclick="document.getElementById('importFile').click()" id="tImportCss">استيراد</button>
+          <input id="importFile" type="file" accept=".json" style="display:none;" onchange="importCssLibrary(event)" />
+        </div>
+      </h2>
+      <div class="preset-pills" id="presetPills"></div>
+      <textarea id="customCssInput" class="css-editor" placeholder="/* Example:\n.deck-key { border-radius: 16px; }\n.deck-key.screendock { border-color: #22d3ee; }\n*/" oninput="previewCustomCss()"></textarea>
+      <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; align-items:center;">
+        <button class="primary" onclick="saveCssToConfig()" id="tApplyCss">تطبيق وحفظ الـ CSS</button>
+        <input id="newPresetName" type="text" placeholder="اسم الثيم..." style="max-width:200px;" />
+        <button onclick="saveCustomPreset()" id="tSavePreset">حفظ في مكتبتي</button>
+        <button class="danger" onclick="resetCss()" id="tResetCss">إعادة تعيين</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/dashboard.js"></script>
+</body>
+</html>

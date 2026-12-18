@@ -1,0 +1,241 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Web.Script.Serialization;
+
+namespace ScreenDock
+{
+    internal static class DashboardServer
+    {
+        private static readonly JavaScriptSerializer Json = new JavaScriptSerializer { MaxJsonLength = 16 * 1024 * 1024 };
+
+        internal static async Task StartAsync(CancellationToken ct)
+        {
+            HttpListener listener = null;
+            try
+            {
+                listener = new HttpListener();
+                listener.Prefixes.Add("http://127.0.0.1:" + ConfigService.Current.dashboardPort + "/");
+                listener.Start();
+                Program.Log("Control Panel listening on http://127.0.0.1:" + ConfigService.Current.dashboardPort + "/");
+
+                using (ct.Register(() => { try { listener.Stop(); } catch { } }))
+                {
+                    while (!ct.IsCancellationRequested && listener.IsListening)
+                    {
+                        HttpListenerContext ctx;
+                        try
+                        {
+                            ctx = await listener.GetContextAsync();
+                        }
+                        catch
+                        {
+                            break;
+                        }
+                        Task.Run(() => HandleRequestAsync(ctx));
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Program.Log("Dashboard server error: " + ex.Message);
+            }
+            finally
+            {
+                try { if (listener != null) listener.Close(); } catch { }
+            }
+        }
+
+        private static async Task HandleRequestAsync(HttpListenerContext ctx)
+        {
+            try
+            {
+                string path = ctx.Request.Url.AbsolutePath.ToLowerInvariant();
+                string method = ctx.Request.HttpMethod.ToUpperInvariant();
+
+                ctx.Response.Headers.Add("Access-Control-Allow-Origin", "*");
+                ctx.Response.Headers.Add("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+                ctx.Response.Headers.Add("Access-Control-Allow-Headers", "Content-Type, Mcp-Session-Id");
+                ctx.Response.Headers.Add("Access-Control-Expose-Headers", "Mcp-Session-Id");
+
+                if (method == "OPTIONS")
+                {
+                    ctx.Response.StatusCode = 204;
+                    ctx.Response.Close();
+                    return;
+                }
+
+                if (method == "GET" && (path == "/" || path == "/index.html" || path == "/dashboard.css" || path == "/dashboard.js"))
+                {
+                    string fileName = (path == "/" || path == "/index.html") ? "dashboard.html" : path.TrimStart('/');
+                    string contentType = fileName.EndsWith(".css") ? "text/css; charset=utf-8"
+                        : (fileName.EndsWith(".js") ? "application/javascript; charset=utf-8" : "text/html; charset=utf-8");
+                    string filePath = Path.Combine(Program.BaseDir, "ui", fileName);
+                    if (File.Exists(filePath))
+                    {
+                        byte[] bytes = File.ReadAllBytes(filePath);
+                        ctx.Response.ContentType = contentType;
+                        ctx.Response.ContentLength64 = bytes.Length;
+                        await ctx.Response.OutputStream.WriteAsync(bytes, 0, bytes.Length);
+                    }
+                    else
+                    {
+                        ctx.Response.StatusCode = 404;
+                    }
+                    ctx.Response.Close();
+                    return;
+                }
+
+                if (method == "GET" && path == "/api/state")
+                {
+                    IntPtr fg = Win32Native.GetForegroundWindow();
+                    var windows = WindowManager.EnumerateCandidateWindows(fg).Select(w => new
+                    {
+                        hwnd = w.Hwnd.ToInt64(),
+                        process = w.ProcessName,
+                        badge = w.AppBadge,
+                        title = w.RawTitle,
+                        primary = w.PrimaryLine,
+                        secondary = w.SecondaryLine,
+                        display = w.DisplayDevice,
+                        minimized = w.IsMinimized,
+                        focused = w.IsFocused
+                    }).ToList();
+
+                    var state = Program.BuildInspectorStatePayload();
+                    state["windows"] = windows;
+                    await WriteJsonAsync(ctx, 200, state);
+                    return;
+                }
+
+                if (method == "GET" && path == "/api/monitors")
+                {
+                    await WriteJsonAsync(ctx, 200, new
+                    {
+                        monitors = WindowManager.GetConnectedMonitorsSorted(),
+                        resolved = new
+                        {
+                            left = ConfigService.ResolveDisplay("left"),
+                            mid = ConfigService.ResolveDisplay("mid"),
+                            right = ConfigService.ResolveDisplay("right")
+                        }
+                    });
+                    return;
+                }
+
+                if (method == "POST" && path == "/api/config")
+                {
+                    using (var sr = new StreamReader(ctx.Request.InputStream, Encoding.UTF8))
+                    {
+                        DockConfig updated = Json.Deserialize<DockConfig>(await sr.ReadToEndAsync());
+                        if (updated != null)
+                        {
+                            ConfigService.Save(updated);
+                            await WriteJsonAsync(ctx, 200, new { ok = true, config = ConfigService.Current });
+                            return;
+                        }
+                    }
+                    await WriteJsonAsync(ctx, 400, new { ok = false, error = "Invalid config payload" });
+                    return;
+                }
+
+                if (method == "POST" && path == "/api/privacy/toggle")
+                {
+                    using (var sr = new StreamReader(ctx.Request.InputStream, Encoding.UTF8))
+                    {
+                        var req = Json.Deserialize<Dictionary<string, object>>(await sr.ReadToEndAsync());
+                        string proc = req != null && req.ContainsKey("process") ? Convert.ToString(req["process"]) : "";
+                        if (!string.IsNullOrWhiteSpace(proc))
+                        {
+                            var cfg = Json.Deserialize<DockConfig>(Json.Serialize(ConfigService.Current));
+                            if (cfg.hiddenProcesses == null) cfg.hiddenProcesses = new List<string>();
+                            int idx = cfg.hiddenProcesses.FindIndex(x => string.Equals(x, proc, StringComparison.OrdinalIgnoreCase));
+                            bool added = idx < 0;
+                            if (idx >= 0) cfg.hiddenProcesses.RemoveAt(idx);
+                            else cfg.hiddenProcesses.Add(proc);
+                            ConfigService.Save(cfg);
+                            await WriteJsonAsync(ctx, 200, new { ok = true, added = added, hiddenProcesses = cfg.hiddenProcesses });
+                            return;
+                        }
+                    }
+                    await WriteJsonAsync(ctx, 400, new { ok = false, error = "Missing process" });
+                    return;
+                }
+
+                if (method == "POST" && path == "/api/mcp")
+                {
+                    using (var sr = new StreamReader(ctx.Request.InputStream, Encoding.UTF8))
+                    {
+                        string body = await sr.ReadToEndAsync();
+                        var req = (HttpWebRequest)WebRequest.Create("http://127.0.0.1:29001/mcp");
+                        req.Method = "POST";
+                        req.ContentType = "application/json";
+                        req.Accept = "application/json, text/event-stream";
+                        string sid = ctx.Request.Headers["Mcp-Session-Id"];
+                        if (!string.IsNullOrEmpty(sid)) req.Headers["Mcp-Session-Id"] = sid;
+                        req.Timeout = 8000;
+
+                        byte[] reqBytes = Encoding.UTF8.GetBytes(body);
+                        using (var reqStream = await req.GetRequestStreamAsync())
+                            await reqStream.WriteAsync(reqBytes, 0, reqBytes.Length);
+
+                        using (var resp = (HttpWebResponse)await req.GetResponseAsync())
+                        using (var respReader = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
+                        {
+                            string respSid = resp.Headers["Mcp-Session-Id"];
+                            if (!string.IsNullOrEmpty(respSid)) ctx.Response.Headers["Mcp-Session-Id"] = respSid;
+                            byte[] outBytes = Encoding.UTF8.GetBytes(await respReader.ReadToEndAsync());
+                            ctx.Response.StatusCode = (int)resp.StatusCode;
+                            ctx.Response.ContentType = resp.ContentType ?? "application/json";
+                            ctx.Response.ContentLength64 = outBytes.Length;
+                            await ctx.Response.OutputStream.WriteAsync(outBytes, 0, outBytes.Length);
+                            ctx.Response.Close();
+                            return;
+                        }
+                    }
+                }
+
+                if (method == "POST" && path == "/api/focus")
+                {
+                    using (var sr = new StreamReader(ctx.Request.InputStream, Encoding.UTF8))
+                    {
+                        var req = Json.Deserialize<Dictionary<string, object>>(await sr.ReadToEndAsync());
+                        long hwndVal = req != null && req.ContainsKey("hwnd") ? Convert.ToInt64(req["hwnd"]) : 0;
+                        IntPtr target = new IntPtr(hwndVal);
+                        if (target != IntPtr.Zero && Win32Native.IsWindow(target))
+                        {
+                            WindowManager.FocusWindow(target);
+                            await WriteJsonAsync(ctx, 200, new { ok = true });
+                            return;
+                        }
+                    }
+                    await WriteJsonAsync(ctx, 404, new { ok = false, error = "Window not found" });
+                    return;
+                }
+
+                ctx.Response.StatusCode = 404;
+                ctx.Response.Close();
+            }
+            catch (Exception ex)
+            {
+                Program.Log("HTTP error: " + ex.Message);
+                try { ctx.Response.StatusCode = 500; ctx.Response.Close(); } catch { }
+            }
+        }
+
+        private static async Task WriteJsonAsync(HttpListenerContext ctx, int statusCode, object obj)
+        {
+            byte[] bytes = Encoding.UTF8.GetBytes(Json.Serialize(obj));
+            ctx.Response.StatusCode = statusCode;
+            ctx.Response.ContentType = "application/json; charset=utf-8";
+            ctx.Response.ContentLength64 = bytes.Length;
+            await ctx.Response.OutputStream.WriteAsync(bytes, 0, bytes.Length);
+            ctx.Response.Close();
+        }
+    }
+}

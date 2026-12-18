@@ -1,0 +1,19 @@
+{
+  "leftDisplay": "auto",
+  "middleDisplay": "auto",
+  "rightDisplay": "auto",
+  "pollIntervalMs": 300,
+  "longPressMinimizeMs": 550,
+  "doubleTapWindowMs": 400,
+  "showMinimized": true,
+  "enableDashboard": true,
+  "dashboardPort": 29055,
+  "hiddenProcesses": [
+    "1Password",
+    "1Password-BrowserSupport",
+    "StreamDeck"
+  ],
+  "hiddenTitleKeywords": [
+    "1Password"
+  ]
+}

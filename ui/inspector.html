@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <title>حكيم النوافذ — Window Mentor</title>
+  <link rel="stylesheet" href="inspector.css" />
+  <style id="userCustomCss"></style>
+</head>
+<body>
+  <div class="sdpi-wrapper">
+    <div class="sdpi-heading" style="margin-top:2px;">
+      <span id="lblBrand">حكيم النوافذ</span>
+      <button class="lang-btn" id="langToggle" type="button">EN</button>
+    </div>
+
+    <div id="keySection">
+      <div class="sdpi-item">
+        <div class="sdpi-item-label" id="lblAction">الوظيفة</div>
+        <div class="sdpi-item-value">
+          <select id="keyRole">
+            <option value="slot">خانة نافذة</option>
+            <option value="throw_pair">نقل مخصّص (شاشة ↔ شاشة)</option>
+            <option value="throw_mid_right">نقل: الوسط ↔ اليمين</option>
+            <option value="throw_left_right">نقل: اليسار ↔ اليمين</option>
+            <option value="maximize">تكبير 100% / استعادة</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="slotFields">
+        <div class="sdpi-item">
+          <div class="sdpi-item-label" id="lblScreen">الشاشة</div>
+          <div class="sdpi-item-value">
+            <select id="keyScreen">
+              <option value="left">الشاشة اليسرى (2)</option>
+              <option value="mid">الشاشة الوسطى (1)</option>
+            </select>
+          </div>
+        </div>
+        <div class="sdpi-item">
+          <div class="sdpi-item-label" id="lblMode">نوع الخانة</div>
+          <div class="sdpi-item-value">
+            <select id="keyMode">
+              <option value="stable">ثابتة (مكانها)</option>
+              <option value="recent">الأحدث (تلقائي)</option>
+            </select>
+          </div>
+        </div>
+        <div class="sdpi-item">
+          <div class="sdpi-item-label" id="lblSlot">رقم الخانة</div>
+          <div class="sdpi-item-value">
+            <input type="number" id="keySlot" min="1" max="50" value="1" />
+          </div>
+        </div>
+      </div>
+
+      <div id="pairFields" class="hidden">
+        <div class="sdpi-item">
+          <div class="sdpi-item-label" id="lblFrom">من شاشة</div>
+          <div class="sdpi-item-value"><select id="throwFrom"></select></div>
+        </div>
+        <div class="sdpi-item">
+          <div class="sdpi-item-label" id="lblTo">إلى شاشة</div>
+          <div class="sdpi-item-value"><select id="throwTo"></select></div>
+        </div>
+      </div>
+      <div class="divider"></div>
+    </div>
+
+    <div class="sdpi-heading"><span id="lblMonitorsHead">الشاشات</span></div>
+    <div class="sdpi-item"><div class="sdpi-item-label" id="lblLeft">اليسار (2)</div><div class="sdpi-item-value"><select id="leftDisplay"></select></div></div>
+    <div class="sdpi-item"><div class="sdpi-item-label" id="lblMid">الوسط (1)</div><div class="sdpi-item-value"><select id="middleDisplay"></select></div></div>
+    <div class="sdpi-item"><div class="sdpi-item-label" id="lblRight">اليمين (3)</div><div class="sdpi-item-value"><select id="rightDisplay"></select></div></div>
+
+    <div class="sdpi-heading"><span id="lblOptionsHead">خيارات</span></div>
+    <div class="sdpi-item">
+      <div class="sdpi-item-label" id="lblMin">المصغّرة</div>
+      <div class="sdpi-item-value"><label class="inline-check"><input type="checkbox" id="showMinimized" /><span id="lblShowDimmed">إظهار باهت</span></label></div>
+    </div>
+    <div class="sdpi-item"><div class="sdpi-item-label" id="lblDblTap">ضغط مزدوج</div><div class="sdpi-item-value"><input type="number" id="doubleTapWindowMs" min="150" max="1000" step="25" /></div></div>
+    <div class="sdpi-item"><div class="sdpi-item-label" id="lblLongPress">ضغط مطوّل</div><div class="sdpi-item-value"><input type="number" id="longPressMinimizeMs" min="250" max="2000" step="50" /></div></div>
+    <div class="sdpi-item"><div class="sdpi-item-label" id="lblHideApps">إخفاء تطبيقات</div><div class="sdpi-item-value"><input type="text" id="hiddenProcesses" placeholder="1Password, WhatsApp" /></div></div>
+    <div class="sdpi-item"><div class="sdpi-item-label" id="lblDash">لوحة الصفحات</div><div class="sdpi-item-value"><button class="sdpi-btn" id="openDashBtn" type="button">فتح لوحة التحكم ↗</button></div></div>
+
+    <div class="status-line" id="statusMsg"></div>
+  </div>
+
+  <script src="inspector.js"></script>
+</body>
+</html>

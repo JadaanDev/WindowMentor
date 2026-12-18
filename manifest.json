@@ -1,0 +1,32 @@
+{
+  "Name": "حكيم النوافذ (Window Mentor)",
+  "Version": "1.0.0.0",
+  "Author": "JadaanDev",
+  "Description": "حكيم النوافذ — إضافة ستريم ديك للتحكم الفوري بالنوافذ عبر عدة شاشات مع إخفاء الخصوصية.",
+  "Category": "حكيم النوافذ",
+  "CategoryIcon": "imgs/category",
+  "Icon": "imgs/plugin",
+  "CodePathWin": "ScreenDock.exe",
+  "PropertyInspectorPath": "ui/inspector.html",
+  "SDKVersion": 2,
+  "Software": {
+    "MinimumVersion": "6.4"
+  },
+  "OS": [
+    {
+      "Platform": "windows",
+      "MinimumVersion": "10"
+    }
+  ],
+  "Actions": [
+    {
+      "UUID": "com.mdj.screendock.key",
+      "Name": "ScreenDock Key",
+      "Tooltip": "Live window slot (Stable/Recent), cross-monitor throw, or 100% maximize toggle",
+      "Icon": "imgs/plugin",
+      "DisableAutomaticStates": true,
+      "UserTitleEnabled": false,
+      "States": [{ "Image": "imgs/slot-empty" }]
+    }
+  ]
+}
