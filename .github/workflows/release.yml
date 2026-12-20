@@ -1,0 +1,53 @@
+name: Release Window Mentor Plugin
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Build React + Tailwind v4 Dashboard
+        working-directory: dashboard
+        run: |
+          npm ci
+          npm run build
+
+      - name: Compile ScreenDock.exe & Package .streamDeckPlugin
+        shell: pwsh
+        run: |
+          ./build.ps1 -NoRestart -SkipUiBuild -Package
+          Get-ChildItem dist/WindowMentor.streamDeckPlugin
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: "حكيم النوافذ — Window Mentor ${{ github.ref_name }}"
+          generate_release_notes: true
+          make_latest: true
+          body: |
+            ## حكيم النوافذ ${{ github.ref_name }} | Window Mentor (Stable Release)
+
+            ### أبرز الإضافات | What's New
+            - **جسر WebSocket محلي لمتصفح Brave (`BraveBridge.cs`):** اتصال فوري (`<50ms`) مع إضافة **[Window Mentor Extension](https://github.com/JadaanDev/Window-Mentor-Extension/releases)** عبر `ws://127.0.0.1:29055/ws/brave`.
+            - **12 وظيفة لأزرار Brave على Stream Deck:** `brave_tab` (بأيقونات المواقع الحقيقية افتراضياً)، `brave_audible_tab`، `brave_mute_active`، `brave_media_ctrl`، `brave_close_tab`، `brave_pin_tab`، `brave_new_tab`، `brave_nav`، `brave_cycle_group`، `brave_workspace`، `brave_panic_hide` (درع OBS)، و`brave_privacy_toggle`.
+            - **تحديث لوحة التحكم في المتصفح (`http://127.0.0.1:29055/#brave`):** إدارة حية للتبويبات، مزامنة إعدادات الأيقونات والخصوصية مع إضافة المتصفح، منشئ مساحات العمل (Workspaces)، ودعم كامل لجميع الأزرار داخل Deck Layout وProperty Inspector.
+
+            ### التثبيت | Install
+            حمّل **`WindowMentor.streamDeckPlugin`** من الأسفل وانقر عليه مرتين لتثبيته مباشرة في Elgato Stream Deck.
+          files: |
+            dist/WindowMentor.streamDeckPlugin
