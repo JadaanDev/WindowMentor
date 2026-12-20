@@ -1,8 +1,8 @@
 {
   "Name": "حكيم النوافذ (Window Mentor)",
-  "Version": "1.5.0.0",
+  "Version": "2.0.0.0",
   "Author": "JadaanDev",
-  "Description": "حكيم النوافذ — إضافة ستريم ديك للتحكم الفوري بالنوافذ عبر عدة شاشات مع إخفاء الخصوصية.",
+  "Description": "حكيم النوافذ — إضافة ستريم ديك للتحكم الفوري بالنوافذ وتبويبات Brave عبر عدة شاشات مع حماية الخصوصية وOBS.",
   "Category": "حكيم النوافذ",
   "CategoryIcon": "imgs/category",
   "Icon": "imgs/plugin",

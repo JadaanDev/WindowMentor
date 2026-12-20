@@ -1,4 +1,4 @@
-import type { DashboardState, DockConfig } from "./types";
+import type { BraveSettings, BraveState, BraveWorkspace, DashboardState, DockConfig } from "./types";
 
 export async function fetchDashboardState(): Promise<DashboardState> {
   const res = await fetch("/api/state");
@@ -29,6 +29,44 @@ export async function togglePrivacyProcess(process: string): Promise<{ ok: boole
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ process }),
+  });
+  return res.json();
+}
+
+export async function fetchBraveState(): Promise<BraveState> {
+  const res = await fetch("/api/brave/state");
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
+
+export async function sendBraveCommand(action: string, payload: Record<string, unknown> = {}): Promise<{ ok: boolean; error?: string }> {
+  const res = await fetch("/api/brave/command", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action, payload }),
+  });
+  return res.json();
+}
+
+export async function saveBraveSettings(settings: Partial<BraveSettings>): Promise<{ ok: boolean; state?: BraveState }> {
+  const res = await fetch("/api/brave/settings", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(settings),
+  });
+  return res.json();
+}
+
+export async function rotateBraveToken(): Promise<{ ok: boolean; token: string }> {
+  const res = await fetch("/api/brave/pair", { method: "POST" });
+  return res.json();
+}
+
+export async function saveBraveWorkspaces(workspaces: BraveWorkspace[]): Promise<{ ok: boolean; workspaces: BraveWorkspace[] }> {
+  const res = await fetch("/api/brave/workspaces", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ workspaces }),
   });
   return res.json();
 }

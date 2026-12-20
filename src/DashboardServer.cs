@@ -58,9 +58,15 @@ namespace ScreenDock
                 string path = ctx.Request.Url.AbsolutePath.ToLowerInvariant();
                 string method = ctx.Request.HttpMethod.ToUpperInvariant();
 
+                if (path == "/ws/brave" && ctx.Request.IsWebSocketRequest)
+                {
+                    await BraveBridge.HandleWebSocketAsync(ctx);
+                    return;
+                }
+
                 ctx.Response.Headers.Add("Access-Control-Allow-Origin", "*");
                 ctx.Response.Headers.Add("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-                ctx.Response.Headers.Add("Access-Control-Allow-Headers", "Content-Type, Mcp-Session-Id");
+                ctx.Response.Headers.Add("Access-Control-Allow-Headers", "Content-Type, Mcp-Session-Id, X-WM-Token");
                 ctx.Response.Headers.Add("Access-Control-Expose-Headers", "Mcp-Session-Id");
 
                 if (method == "OPTIONS")
@@ -279,6 +285,81 @@ namespace ScreenDock
                             return;
                         }
                     }
+                }
+
+                if (method == "GET" && path == "/api/brave/state")
+                {
+                    await WriteJsonAsync(ctx, 200, BraveBridge.GetStatePayload());
+                    return;
+                }
+
+                if (path == "/api/brave/pair")
+                {
+                    string tok = method == "POST" ? BraveBridge.RotateToken() : BraveBridge.EnsureToken();
+                    await WriteJsonAsync(ctx, 200, new { ok = true, token = tok, wsUrl = "ws://127.0.0.1:" + ConfigService.Current.dashboardPort + "/ws/brave" });
+                    return;
+                }
+
+                if (method == "GET" && path == "/api/brave/settings")
+                {
+                    var state = BraveBridge.GetStatePayload();
+                    await WriteJsonAsync(ctx, 200, new { ok = true, settings = state["settings"] });
+                    return;
+                }
+
+                if (method == "POST" && path == "/api/brave/settings")
+                {
+                    using (var sr = new StreamReader(ctx.Request.InputStream, Encoding.UTF8))
+                    {
+                        var req = Json.Deserialize<Dictionary<string, object>>(await sr.ReadToEndAsync());
+                        if (req != null)
+                        {
+                            BraveBridge.ApplySettingsFromDict(req, true);
+                            await WriteJsonAsync(ctx, 200, new { ok = true, state = BraveBridge.GetStatePayload() });
+                            return;
+                        }
+                    }
+                    await WriteJsonAsync(ctx, 400, new { ok = false, error = "Invalid settings payload" });
+                    return;
+                }
+
+                if (method == "POST" && path == "/api/brave/workspaces")
+                {
+                    using (var sr = new StreamReader(ctx.Request.InputStream, Encoding.UTF8))
+                    {
+                        var req = Json.Deserialize<Dictionary<string, object>>(await sr.ReadToEndAsync());
+                        if (req != null && req.ContainsKey("workspaces"))
+                        {
+                            var workspaces = Json.Deserialize<List<BraveWorkspace>>(Json.Serialize(req["workspaces"]));
+                            var cfg = Json.Deserialize<DockConfig>(Json.Serialize(ConfigService.Current));
+                            cfg.braveWorkspaces = workspaces ?? new List<BraveWorkspace>();
+                            ConfigService.Save(cfg);
+                            await WriteJsonAsync(ctx, 200, new { ok = true, workspaces = cfg.braveWorkspaces });
+                            return;
+                        }
+                    }
+                    await WriteJsonAsync(ctx, 400, new { ok = false, error = "Invalid workspaces payload" });
+                    return;
+                }
+
+                if (method == "POST" && path == "/api/brave/command")
+                {
+                    using (var sr = new StreamReader(ctx.Request.InputStream, Encoding.UTF8))
+                    {
+                        var req = Json.Deserialize<Dictionary<string, object>>(await sr.ReadToEndAsync());
+                        string action = req != null && req.ContainsKey("action") ? Convert.ToString(req["action"]) : "";
+                        var payload = (req != null && req.ContainsKey("payload") && req["payload"] is Dictionary<string, object>)
+                            ? (Dictionary<string, object>)req["payload"]
+                            : new Dictionary<string, object>();
+                        if (!string.IsNullOrWhiteSpace(action))
+                        {
+                            bool sent = BraveBridge.SendCommand(action, payload);
+                            await WriteJsonAsync(ctx, sent ? 200 : 503, new { ok = sent, error = sent ? "" : "Extension not connected" });
+                            return;
+                        }
+                    }
+                    await WriteJsonAsync(ctx, 400, new { ok = false, error = "Missing action" });
+                    return;
                 }
 
                 if (method == "POST" && path == "/api/focus")

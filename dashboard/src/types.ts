@@ -1,5 +1,5 @@
 export type Lang = "ar" | "en";
-export type TabId = "deck" | "windows" | "monitors" | "appearance";
+export type TabId = "deck" | "brave" | "windows" | "monitors" | "appearance";
 
 export type KeyBorderStyle = "full" | "top_bar" | "bottom_bar" | "left_bar" | "focus_only" | "double_ring" | "none";
 export type KeyBgStyle = "solid" | "gradient" | "tinted" | "radial_glow";
@@ -110,8 +110,28 @@ export interface McpLayer {
   is_visible?: boolean;
 }
 
-export type KeyRole = "slot" | "throw_mid_right" | "throw_left_right" | "maximize" | "my-keyboard";
-export type KeyScreen = "left" | "mid";
+export type KeyRole =
+  | "slot"
+  | "throw_mid_right"
+  | "throw_left_right"
+  | "maximize"
+  | "my-keyboard"
+  | "close_window"
+  | "minimize_window"
+  | "strip_cycle"
+  | "brave_tab"
+  | "brave_audible_tab"
+  | "brave_mute_active"
+  | "brave_media_ctrl"
+  | "brave_close_tab"
+  | "brave_pin_tab"
+  | "brave_new_tab"
+  | "brave_nav"
+  | "brave_cycle_group"
+  | "brave_workspace"
+  | "brave_panic_hide"
+  | "brave_privacy_toggle";
+export type KeyScreen = "left" | "mid" | "right" | "dynamic_strip";
 export type KeyMode = "stable" | "recent";
 
 export interface KeySettings {
@@ -120,6 +140,66 @@ export interface KeySettings {
   mode?: KeyMode;
   slot?: number;
   customAccent?: string;
+  braveFilter?: string;
+  braveTarget?: string;
+}
+
+export interface BraveWorkspace {
+  id: string;
+  name: string;
+  accentHex?: string;
+  urls: string[];
+}
+
+export interface BraveTabItem {
+  id: number;
+  windowId: number;
+  index: number;
+  title: string;
+  url: string;
+  domain: string;
+  active: boolean;
+  pinned: boolean;
+  audible: boolean;
+  muted: boolean;
+  incognito: boolean;
+  groupId: number;
+  masked: boolean;
+  sensitive: boolean;
+  favIconDataUrl?: string;
+  lastActive?: number;
+}
+
+export interface BraveGroupItem {
+  id: number;
+  windowId: number;
+  title: string;
+  color: string;
+  collapsed: boolean;
+}
+
+export interface BraveSettings {
+  faviconMode: "real" | "monogram" | "text";
+  incognitoMode: "hide" | "mask" | "show";
+  hideIncognitoAudio: boolean;
+  blockIncognitoCommands: boolean;
+  obsSafeMode: boolean;
+  hiddenDomains: string[];
+}
+
+export interface BraveState {
+  connected: boolean;
+  extensionVersion: string;
+  browser: string;
+  latencyMs: number;
+  sensitiveExposed: boolean;
+  token: string;
+  wsUrl: string;
+  settings: BraveSettings;
+  workspaces: BraveWorkspace[];
+  windows: Array<{ id: number; focused: boolean; incognito: boolean; state: string }>;
+  tabs: BraveTabItem[];
+  groups: BraveGroupItem[];
 }
 
 export interface McpAction {

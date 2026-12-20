@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   LayoutGrid,
+  Globe,
   AppWindow,
   Monitor,
   Palette,
@@ -15,6 +16,7 @@ import { fetchDashboardState, saveDashboardConfig } from "./api";
 import { I18N } from "./i18n";
 import type { DashboardState, DockConfig, Lang, TabId, ToastMessage } from "./types";
 import { DeckLayoutTab } from "./components/DeckLayoutTab";
+import { BraveTab } from "./components/BraveTab";
 import { WindowsPrivacyTab } from "./components/WindowsPrivacyTab";
 import { MonitorsControlsTab } from "./components/MonitorsControlsTab";
 import { AppearanceTab } from "./components/AppearanceTab";
@@ -81,8 +83,19 @@ export function App() {
 }
 
 function DashboardShell() {
-  const [tab, setTab] = useState<TabId>("deck");
+  const [tab, setTab] = useState<TabId>(() =>
+    typeof window !== "undefined" && window.location.hash === "#brave" ? "brave" : "deck"
+  );
+  const [braveCount, setBraveCount] = useState<number | undefined>(undefined);
   const [state, setState] = useState<DashboardState | null>(null);
+
+  useEffect(() => {
+    const onHash = () => {
+      if (window.location.hash === "#brave") setTab("brave");
+    };
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
   const [draft, setDraft] = useState<DockConfig>(DEFAULT_CONFIG);
   const [isDirty, setIsDirty] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -172,6 +185,7 @@ function DashboardShell() {
 
   const navItems: Array<{ id: TabId; label: string; icon: typeof LayoutGrid; badge?: number }> = [
     { id: "deck", label: t.tabs.deck, icon: LayoutGrid },
+    { id: "brave", label: t.tabs.brave, icon: Globe, badge: braveCount },
     { id: "windows", label: t.tabs.windows, icon: AppWindow, badge: state?.windows?.length },
     { id: "monitors", label: t.tabs.monitors, icon: Monitor, badge: state?.monitors?.length },
     { id: "appearance", label: t.tabs.appearance, icon: Palette },
@@ -193,7 +207,7 @@ function DashboardShell() {
               <div className="flex items-center gap-2">
                 <h1 className="text-lg font-extrabold tracking-tight text-text">{t.appTitle}</h1>
                 <span className="rounded-full border border-crimson/40 bg-crimson/15 px-2 py-0.5 font-mono text-[10px] font-bold text-rose-300">
-                  v1.4.0-beta.1
+                  v2.0.0
                 </span>
               </div>
               <p className="text-xs text-muted">{t.appSub}</p>
@@ -252,6 +266,13 @@ function DashboardShell() {
 
         <main>
           {tab === "deck" && <DeckLayoutTab lang={lang} config={draft} onToast={showToast} />}
+          {tab === "brave" && (
+            <BraveTab
+              lang={lang}
+              onToast={showToast}
+              onTabCountChange={(count) => setBraveCount(count)}
+            />
+          )}
           {tab === "windows" && (
             <WindowsPrivacyTab
               lang={lang}

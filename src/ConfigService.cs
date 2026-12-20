@@ -55,6 +55,11 @@ namespace ScreenDock
                             if (parsed.keyRadius < 0 || parsed.keyRadius > 32) parsed.keyRadius = 14;
                             if (parsed.keyBorderWidth < 1 || parsed.keyBorderWidth > 10) parsed.keyBorderWidth = 5;
                             if (string.IsNullOrWhiteSpace(parsed.activeStripScreen)) parsed.activeStripScreen = "right";
+                            if (string.IsNullOrWhiteSpace(parsed.braveToken)) parsed.braveToken = GenerateToken();
+                            if (string.IsNullOrWhiteSpace(parsed.braveFaviconMode)) parsed.braveFaviconMode = "real";
+                            if (string.IsNullOrWhiteSpace(parsed.braveIncognitoMode)) parsed.braveIncognitoMode = "hide";
+                            if (parsed.braveHiddenDomains == null) parsed.braveHiddenDomains = new List<string> { "1password.com" };
+                            if (parsed.braveWorkspaces == null) parsed.braveWorkspaces = new List<BraveWorkspace>();
                             Current = parsed;
                             _lastConfigWriteUtc = wt;
                             ForceRefreshAll = true;
@@ -76,6 +81,11 @@ namespace ScreenDock
                 {
                     if (cfg.hiddenProcesses == null) cfg.hiddenProcesses = new List<string>();
                     if (cfg.hiddenTitleKeywords == null) cfg.hiddenTitleKeywords = new List<string>();
+                    if (cfg.braveHiddenDomains == null) cfg.braveHiddenDomains = new List<string>();
+                    if (cfg.braveWorkspaces == null) cfg.braveWorkspaces = new List<BraveWorkspace>();
+                    if (string.IsNullOrWhiteSpace(cfg.braveToken)) cfg.braveToken = GenerateToken();
+                    if (string.IsNullOrWhiteSpace(cfg.braveFaviconMode)) cfg.braveFaviconMode = "real";
+                    if (string.IsNullOrWhiteSpace(cfg.braveIncognitoMode)) cfg.braveIncognitoMode = "hide";
                     if (cfg.dashboardPort <= 0) cfg.dashboardPort = 29055;
                     File.WriteAllText(_configPath, FormatJson(cfg), Encoding.UTF8);
                     Current = cfg;
@@ -176,8 +186,21 @@ namespace ScreenDock
                 "  \"keyBorderWidth\": " + cfg.keyBorderWidth + ",\n" +
                 "  \"showFooterScreen\": " + (cfg.showFooterScreen ? "true" : "false") + ",\n" +
                 "  \"hiddenProcesses\": " + fmtList(cfg.hiddenProcesses) + ",\n" +
-                "  \"hiddenTitleKeywords\": " + fmtList(cfg.hiddenTitleKeywords) + "\n" +
+                "  \"hiddenTitleKeywords\": " + fmtList(cfg.hiddenTitleKeywords) + ",\n" +
+                "  \"braveToken\": " + Json.Serialize(cfg.braveToken ?? "") + ",\n" +
+                "  \"braveFaviconMode\": " + Json.Serialize(cfg.braveFaviconMode ?? "real") + ",\n" +
+                "  \"braveIncognitoMode\": " + Json.Serialize(cfg.braveIncognitoMode ?? "hide") + ",\n" +
+                "  \"braveHideIncognitoAudio\": " + (cfg.braveHideIncognitoAudio ? "true" : "false") + ",\n" +
+                "  \"braveBlockIncognitoCommands\": " + (cfg.braveBlockIncognitoCommands ? "true" : "false") + ",\n" +
+                "  \"braveObsSafeMode\": " + (cfg.braveObsSafeMode ? "true" : "false") + ",\n" +
+                "  \"braveHiddenDomains\": " + fmtList(cfg.braveHiddenDomains ?? new List<string>()) + ",\n" +
+                "  \"braveWorkspaces\": " + Json.Serialize(cfg.braveWorkspaces ?? new List<BraveWorkspace>()) + "\n" +
                 "}\n";
+        }
+
+        internal static string GenerateToken()
+        {
+            return Guid.NewGuid().ToString("N").Substring(0, 24);
         }
     }
 }

@@ -23,6 +23,21 @@
             <option value="throw_mid_right">نقل: الوسط ↔ اليمين</option>
             <option value="throw_left_right">نقل: اليسار ↔ اليمين</option>
             <option value="maximize">تكبير 100% / استعادة</option>
+            <option value="close_window">إغلاق النافذة (ALT+F4)</option>
+            <option value="minimize_window">تصغير النافذة</option>
+            <option value="strip_cycle">تبديل شاشة الشريط الديناميكي</option>
+            <option value="brave_tab">Brave: خانة تبويب حيّة</option>
+            <option value="brave_audible_tab">Brave: تبويب الصوت النشط</option>
+            <option value="brave_mute_active">Brave: كتم الصوت / الكل</option>
+            <option value="brave_media_ctrl">Brave: تشغيل/إيقاف الميديا</option>
+            <option value="brave_close_tab">Brave: إغلاق التبويب (× TAB)</option>
+            <option value="brave_pin_tab">Brave: تثبيت التبويب (Pin)</option>
+            <option value="brave_new_tab">Brave: تبويب جديد / رابط</option>
+            <option value="brave_nav">Brave: تنقل (تحديث/رجوع)</option>
+            <option value="brave_cycle_group">Brave: تنقل مجموعة تبويبات</option>
+            <option value="brave_workspace">Brave: مساحة عمل (Workspace)</option>
+            <option value="brave_panic_hide">Brave: درع إخفاء OBS الفوري</option>
+            <option value="brave_privacy_toggle">Brave: تبديل خصوصية الخفي</option>
           </select>
         </div>
       </div>
@@ -62,6 +77,32 @@
         <div class="sdpi-item">
           <div class="sdpi-item-label" id="lblTo">إلى شاشة</div>
           <div class="sdpi-item-value"><select id="throwTo"></select></div>
+        </div>
+      </div>
+
+      <div id="braveFields" class="hidden">
+        <div class="sdpi-item">
+          <div class="sdpi-item-label" id="lblBraveFilter">تصفية Brave</div>
+          <div class="sdpi-item-value">
+            <select id="braveFilter">
+              <option value="all">كل التبويبات</option>
+              <option value="pinned">المثبّتة فقط</option>
+              <option value="domain">موقع محدد</option>
+              <option value="group">مجموعة تبويبات</option>
+            </select>
+          </div>
+        </div>
+        <div class="sdpi-item">
+          <div class="sdpi-item-label" id="lblBraveTarget">الهدف / الرابط</div>
+          <div class="sdpi-item-value">
+            <input type="text" id="braveTarget" placeholder="github.com / Stream Prep" />
+          </div>
+        </div>
+        <div class="sdpi-item">
+          <div class="sdpi-item-label" id="lblBraveSlot">رقم الخانة</div>
+          <div class="sdpi-item-value">
+            <input type="number" id="braveSlot" min="1" max="50" value="1" />
+          </div>
         </div>
       </div>
       <div class="divider"></div>

@@ -223,6 +223,11 @@ namespace ScreenDock
                 SlotContext sc;
                 if (!ActiveContexts.TryGetValue(contextId, out sc)) return;
 
+                if (!string.IsNullOrEmpty(sc.BraveRole))
+                {
+                    BraveBridge.HandleBraveKeyUp(sc);
+                    return;
+                }
                 if (sc.IsCloseWindow)
                 {
                     WindowManager.CloseFocusedWindow();
@@ -313,6 +318,27 @@ namespace ScreenDock
             {
                 string role = (settings != null && settings.ContainsKey("role")) ? Convert.ToString(settings["role"]) : "slot";
                 string customAccent = (settings != null && settings.ContainsKey("customAccent")) ? Convert.ToString(settings["customAccent"]) : null;
+                if (!string.IsNullOrEmpty(role) && role.StartsWith("brave_", StringComparison.OrdinalIgnoreCase))
+                {
+                    string bFilter = (settings != null && settings.ContainsKey("braveFilter")) ? Convert.ToString(settings["braveFilter"]) : "all";
+                    string bTarget = (settings != null && settings.ContainsKey("braveTarget")) ? Convert.ToString(settings["braveTarget"]) : "";
+                    string bMode = (settings != null && settings.ContainsKey("mode")) ? Convert.ToString(settings["mode"]) : "stable";
+                    int bSlot = 1;
+                    if (settings != null && settings.ContainsKey("slot")) int.TryParse(Convert.ToString(settings["slot"]), out bSlot);
+                    if (bSlot < 1) bSlot = 1;
+                    if (bSlot > 50) bSlot = 50;
+                    return new SlotContext
+                    {
+                        ContextId = contextId,
+                        ActionUuid = actionUuid,
+                        BraveRole = role.ToLowerInvariant(),
+                        BraveFilter = bFilter,
+                        BraveTarget = bTarget,
+                        IsStable = !bMode.Equals("recent", StringComparison.OrdinalIgnoreCase),
+                        SlotIndex = bSlot - 1,
+                        CustomAccentHex = customAccent
+                    };
+                }
                 if (role == "close_window") return new SlotContext { ContextId = contextId, ActionUuid = actionUuid, IsCloseWindow = true, CustomAccentHex = customAccent };
                 if (role == "minimize_window") return new SlotContext { ContextId = contextId, ActionUuid = actionUuid, IsMinimizeWindow = true, CustomAccentHex = customAccent };
                 if (role == "strip_cycle") return new SlotContext { ContextId = contextId, ActionUuid = actionUuid, IsStripCycle = true, CustomAccentHex = customAccent };

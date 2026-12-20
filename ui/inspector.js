@@ -109,15 +109,23 @@ function sendToPlugin(payload) {
 function saveKeySettings() {
   if (!isUnifiedAction || !websocket || websocket.readyState !== WebSocket.OPEN) return;
   const role = document.getElementById("keyRole").value;
+  const isBrave = role.startsWith("brave_");
   document.getElementById("slotFields").classList.toggle("hidden", role !== "slot");
   document.getElementById("pairFields").classList.toggle("hidden", role !== "throw_pair");
+  const bf = document.getElementById("braveFields");
+  if (bf) bf.classList.toggle("hidden", !isBrave);
+  const slotVal = isBrave
+    ? Math.max(1, Math.min(50, parseInt((document.getElementById("braveSlot") || {}).value, 10) || 1))
+    : Math.max(1, Math.min(50, parseInt(document.getElementById("keySlot").value, 10) || 1));
   currentKeySettings = {
     role,
     screen: document.getElementById("keyScreen").value,
     mode: document.getElementById("keyMode").value,
-    slot: Math.max(1, Math.min(50, parseInt(document.getElementById("keySlot").value, 10) || 1)),
+    slot: slotVal,
     throwFrom: document.getElementById("throwFrom").value || "mid",
-    throwTo: document.getElementById("throwTo").value || "right"
+    throwTo: document.getElementById("throwTo").value || "right",
+    braveFilter: (document.getElementById("braveFilter") || {}).value || "all",
+    braveTarget: ((document.getElementById("braveTarget") || {}).value || "").trim()
   };
   websocket.send(JSON.stringify({ event: "setSettings", context: uuid, payload: currentKeySettings }));
   flashStatus(I18N[lang].keyUpdated);
@@ -125,14 +133,19 @@ function saveKeySettings() {
 
 function loadKeySettingsUI(s) {
   const role = s.role || "slot";
+  const isBrave = role.startsWith("brave_");
   document.getElementById("keyRole").value = role;
   document.getElementById("keyScreen").value = s.screen || "left";
   document.getElementById("keyMode").value = s.mode || "stable";
   document.getElementById("keySlot").value = String(s.slot || 1);
   document.getElementById("throwFrom").value = s.throwFrom || "mid";
   document.getElementById("throwTo").value = s.throwTo || "right";
+  if (document.getElementById("braveFilter")) document.getElementById("braveFilter").value = s.braveFilter || "all";
+  if (document.getElementById("braveTarget")) document.getElementById("braveTarget").value = s.braveTarget || "";
+  if (document.getElementById("braveSlot")) document.getElementById("braveSlot").value = String(s.slot || 1);
   document.getElementById("slotFields").classList.toggle("hidden", role !== "slot");
   document.getElementById("pairFields").classList.toggle("hidden", role !== "throw_pair");
+  if (document.getElementById("braveFields")) document.getElementById("braveFields").classList.toggle("hidden", !isBrave);
 }
 
 function populateKeyScreenSelects(monitors) {
@@ -218,7 +231,10 @@ document.getElementById("langToggle").addEventListener("click", () => {
   applyLanguage(lang === "ar" ? "en" : "ar");
   saveGlobalConfig();
 });
-["keyRole", "keyScreen", "keyMode", "keySlot", "throwFrom", "throwTo"].forEach(id => document.getElementById(id).addEventListener("change", saveKeySettings));
+["keyRole", "keyScreen", "keyMode", "keySlot", "throwFrom", "throwTo", "braveFilter", "braveTarget", "braveSlot"].forEach(id => {
+  const el = document.getElementById(id);
+  if (el) el.addEventListener("change", saveKeySettings);
+});
 ["leftDisplay", "middleDisplay", "rightDisplay", "showMinimized", "doubleTapWindowMs", "longPressMinimizeMs", "hiddenProcesses"].forEach(id => document.getElementById(id).addEventListener("change", saveGlobalConfig));
 document.getElementById("openDashBtn").addEventListener("click", () => sendToPlugin({ command: "openDashboard" }));
 

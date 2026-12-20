@@ -45,6 +45,8 @@ export function DeckLayoutTab({ lang, config, onToast }: Props) {
   const [edMode, setEdMode] = useState<KeyMode>("stable");
   const [edSlot, setEdSlot] = useState<number>(1);
   const [edAccent, setEdAccent] = useState<string>("");
+  const [edBraveFilter, setEdBraveFilter] = useState<string>("all");
+  const [edBraveTarget, setEdBraveTarget] = useState<string>("");
 
   const loadPage = useCallback(async (pid: string, lid: string, gid: string) => {
     if (!pid || !lid || !gid) return;
@@ -141,8 +143,12 @@ export function DeckLayoutTab({ lang, config, onToast }: Props) {
       setEdMode((s.mode as KeyMode) || "stable");
       setEdSlot(Number(s.slot) || 1);
       setEdAccent(s.customAccent || "");
+      setEdBraveFilter(s.braveFilter || "all");
+      setEdBraveTarget(s.braveTarget || "");
     } else {
       setEdAccent("");
+      setEdBraveFilter("all");
+      setEdBraveTarget("");
     }
   };
 
@@ -161,6 +167,10 @@ export function DeckLayoutTab({ lang, config, onToast }: Props) {
         slot: edSlot,
       };
       if (edAccent) settings.customAccent = edAccent;
+      if (edRole.startsWith("brave_")) {
+        settings.braveFilter = edBraveFilter;
+        if (edBraveTarget.trim()) settings.braveTarget = edBraveTarget.trim();
+      }
 
       await mcpClient.tool("action_place", {
         generation_id: genId,
@@ -468,13 +478,102 @@ export function DeckLayoutTab({ lang, config, onToast }: Props) {
                           onChange={(e) => setEdRole(e.target.value as KeyRole)}
                           className="w-full rounded-lg border border-border bg-bg px-3 py-2 text-xs text-text focus:border-cyan focus:outline-none"
                         >
-                          <option value="slot">{t.roles.slot}</option>
-                          <option value="my-keyboard">{t.roles["my-keyboard"]}</option>
-                          <option value="throw_mid_right">{t.roles.throw_mid_right}</option>
-                          <option value="throw_left_right">{t.roles.throw_left_right}</option>
-                          <option value="maximize">{t.roles.maximize}</option>
+                          <optgroup label={lang === "ar" ? "النوافذ والشاشات" : "Windows & Monitors"}>
+                            <option value="slot">{t.roles.slot}</option>
+                            <option value="my-keyboard">{t.roles["my-keyboard"]}</option>
+                            <option value="throw_mid_right">{t.roles.throw_mid_right}</option>
+                            <option value="throw_left_right">{t.roles.throw_left_right}</option>
+                            <option value="maximize">{t.roles.maximize}</option>
+                            <option value="close_window">{t.roles.close_window}</option>
+                            <option value="minimize_window">{t.roles.minimize_window}</option>
+                            <option value="strip_cycle">{t.roles.strip_cycle}</option>
+                          </optgroup>
+                          <optgroup label={lang === "ar" ? "متصفح Brave (الإضافة)" : "Brave Browser Extension"}>
+                            <option value="brave_tab">{t.roles.brave_tab}</option>
+                            <option value="brave_audible_tab">{t.roles.brave_audible_tab}</option>
+                            <option value="brave_mute_active">{t.roles.brave_mute_active}</option>
+                            <option value="brave_media_ctrl">{t.roles.brave_media_ctrl}</option>
+                            <option value="brave_close_tab">{t.roles.brave_close_tab}</option>
+                            <option value="brave_pin_tab">{t.roles.brave_pin_tab}</option>
+                            <option value="brave_new_tab">{t.roles.brave_new_tab}</option>
+                            <option value="brave_nav">{t.roles.brave_nav}</option>
+                            <option value="brave_cycle_group">{t.roles.brave_cycle_group}</option>
+                            <option value="brave_workspace">{t.roles.brave_workspace}</option>
+                            <option value="brave_panic_hide">{t.roles.brave_panic_hide}</option>
+                            <option value="brave_privacy_toggle">{t.roles.brave_privacy_toggle}</option>
+                          </optgroup>
                         </select>
                       </div>
+
+                      {edRole === "brave_tab" && (
+                        <div className="grid grid-cols-2 gap-2.5">
+                          <div>
+                            <label className="mb-1 block text-xs font-medium text-muted">
+                              {lang === "ar" ? "تصفية التبويبات" : "Tab Filter"}
+                            </label>
+                            <select
+                              value={edBraveFilter}
+                              onChange={(e) => setEdBraveFilter(e.target.value)}
+                              className="w-full rounded-lg border border-border bg-bg px-3 py-2 text-xs text-text focus:border-cyan focus:outline-none"
+                            >
+                              <option value="all">{lang === "ar" ? "كل التبويبات" : "All Tabs"}</option>
+                              <option value="pinned">{lang === "ar" ? "المثبّتة فقط" : "Pinned Only"}</option>
+                              <option value="domain">{lang === "ar" ? "موقع محدد" : "Domain / URL"}</option>
+                              <option value="group">{lang === "ar" ? "مجموعة تبويبات" : "Tab Group"}</option>
+                            </select>
+                          </div>
+                          <div>
+                            <label className="mb-1 block text-xs font-medium text-muted">{t.slotNumber}</label>
+                            <input
+                              type="number"
+                              min={1}
+                              max={50}
+                              value={edSlot}
+                              onChange={(e) => setEdSlot(Math.max(1, Math.min(50, Number(e.target.value) || 1)))}
+                              className="w-full rounded-lg border border-border bg-bg px-3 py-2 text-xs text-text focus:border-cyan focus:outline-none"
+                            />
+                          </div>
+                        </div>
+                      )}
+
+                      {(edRole === "brave_tab" ||
+                        edRole === "brave_new_tab" ||
+                        edRole === "brave_nav" ||
+                        edRole === "brave_cycle_group" ||
+                        edRole === "brave_workspace") && (
+                        <div>
+                          <label className="mb-1 block text-xs font-medium text-muted">
+                            {edRole === "brave_workspace"
+                              ? lang === "ar"
+                                ? "اسم أو معرّف مساحة العمل"
+                                : "Workspace Name or ID"
+                              : edRole === "brave_cycle_group"
+                                ? lang === "ar"
+                                  ? "اسم أو لون المجموعة (اختياري)"
+                                  : "Group Name or Color (Optional)"
+                                : edRole === "brave_nav"
+                                  ? lang === "ar"
+                                    ? "الوضع (reload / back / forward)"
+                                    : "Mode (reload / back / forward)"
+                                  : lang === "ar"
+                                    ? "النطاق أو الرابط (اختياري)"
+                                    : "Domain or URL (Optional)"}
+                          </label>
+                          <input
+                            type="text"
+                            value={edBraveTarget}
+                            onChange={(e) => setEdBraveTarget(e.target.value)}
+                            placeholder={
+                              edRole === "brave_nav"
+                                ? "reload"
+                                : edRole === "brave_workspace"
+                                  ? "Stream Prep"
+                                  : "github.com"
+                            }
+                            className="w-full rounded-lg border border-border bg-bg px-3 py-2 text-xs text-text focus:border-cyan focus:outline-none"
+                          />
+                        </div>
+                      )}
 
                       {edRole === "slot" && (
                         <>
@@ -487,6 +586,8 @@ export function DeckLayoutTab({ lang, config, onToast }: Props) {
                             >
                               <option value="left">{t.screens.left}</option>
                               <option value="mid">{t.screens.mid}</option>
+                              <option value="right">{t.screens.right}</option>
+                              <option value="dynamic_strip">{t.screens.dynamic_strip}</option>
                             </select>
                           </div>
 

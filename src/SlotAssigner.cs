@@ -63,7 +63,7 @@ namespace ScreenDock
 
             foreach (SlotContext sc in activeContexts.Values)
             {
-                if (sc.IsKeyboardLang || sc.IsMaximizeToggle || sc.IsCloseWindow || sc.IsMinimizeWindow || sc.IsStripCycle || !string.IsNullOrEmpty(sc.ThrowMode) || !string.IsNullOrEmpty(sc.ThrowToRef)) continue;
+                if (!string.IsNullOrEmpty(sc.BraveRole) || sc.IsKeyboardLang || sc.IsMaximizeToggle || sc.IsCloseWindow || sc.IsMinimizeWindow || sc.IsStripCycle || !string.IsNullOrEmpty(sc.ThrowMode) || !string.IsNullOrEmpty(sc.ThrowToRef)) continue;
                 string effectiveKey = sc.ScreenKey == "dynamic_strip" ? (ConfigService.Current.activeStripScreen ?? "right") : sc.ScreenKey;
                 string disp = ConfigService.ResolveDisplay(effectiveKey);
                 activeDisplays.Add(disp);
@@ -90,6 +90,29 @@ namespace ScreenDock
 
             foreach (SlotContext sc in activeContexts.Values)
             {
+                if (!string.IsNullOrEmpty(sc.BraveRole))
+                {
+                    BraveTabInfo bTab = BraveBridge.ResolveTabForSlot(sc);
+                    BraveGroupInfo bGroup = sc.BraveRole == "brave_cycle_group" ? BraveBridge.GetGroupForTarget(sc.BraveTarget) : null;
+                    BraveWorkspace bWs = sc.BraveRole == "brave_workspace" ? BraveBridge.GetWorkspaceByTarget(sc.BraveTarget) : null;
+                    sc.AssignedTabId = bTab != null ? bTab.id : 0;
+
+                    string bSig = "BRAVE|" + sc.BraveRole + "|" + (BraveBridge.IsConnected ? "ON" : "OFF") + "|" + BraveBridge.StateVersion + "|" +
+                        (sc.BraveFilter ?? "") + "|" + (sc.BraveTarget ?? "") + "|" + sc.SlotIndex + "|" +
+                        (bTab != null ? (bTab.id + ":" + bTab.title + ":" + (bTab.active ? "A" : "I") + ":" + (bTab.audible ? "S" : "") + ":" + (bTab.muted ? "M" : "") + ":" + (bTab.pinned ? "P" : "")) : "NONE") + "|" +
+                        (bGroup != null ? (bGroup.id + ":" + bGroup.title + ":" + (bGroup.collapsed ? "C" : "O")) : "") + "|" +
+                        (bWs != null ? (bWs.id + ":" + bWs.name + ":" + (bWs.urls != null ? bWs.urls.Count : 0)) : "") + "|" +
+                        (BraveBridge.SensitiveExposed ? "EXP" : "SAFE") + "|" + (ConfigService.Current.braveFaviconMode ?? "real") + "|" +
+                        (ConfigService.Current.braveIncognitoMode ?? "hide") + "|" + (sc.CustomAccentHex ?? "") + "|" + ConfigService.Current.keySafeInset;
+
+                    if (bSig != sc.LastRenderSignature)
+                    {
+                        sc.LastRenderSignature = bSig;
+                        await Program.SendImageAsync(sc.ContextId, KeyRenderer.RenderBraveKeyDataUri(sc, bTab, bGroup, bWs), ct);
+                    }
+                    continue;
+                }
+
                 if (sc.IsCloseWindow)
                 {
                     string sigClose = "CLOSE|" + (sc.CustomAccentHex ?? "") + "|" + ConfigService.Current.keySafeInset;

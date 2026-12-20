@@ -829,6 +829,294 @@ namespace ScreenDock
             }
         }
 
+        private static readonly Dictionary<string, Bitmap> FaviconBmpCache = new Dictionary<string, Bitmap>();
+
+        private static Bitmap DecodeFaviconBitmap(string dataUri)
+        {
+            if (string.IsNullOrEmpty(dataUri)) return null;
+            Bitmap cached;
+            if (FaviconBmpCache.TryGetValue(dataUri, out cached)) return cached;
+            try
+            {
+                int comma = dataUri.IndexOf(',');
+                if (comma <= 0) return null;
+                byte[] bytes = Convert.FromBase64String(dataUri.Substring(comma + 1));
+                using (var ms = new MemoryStream(bytes))
+                using (var raw = Image.FromStream(ms))
+                {
+                    var bmp = new Bitmap(28, 28);
+                    using (var g = Graphics.FromImage(bmp))
+                    {
+                        g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                        g.SmoothingMode = SmoothingMode.AntiAlias;
+                        g.DrawImage(raw, 0, 0, 28, 28);
+                    }
+                    if (FaviconBmpCache.Count > 120) FaviconBmpCache.Clear();
+                    FaviconBmpCache[dataUri] = bmp;
+                    return bmp;
+                }
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        private static Color ParseBraveGroupColor(string name)
+        {
+            switch ((name ?? "grey").ToLowerInvariant())
+            {
+                case "blue": return ColorTranslator.FromHtml("#60A5FA");
+                case "red": return ColorTranslator.FromHtml("#F43F5E");
+                case "yellow": return ColorTranslator.FromHtml("#FBBF24");
+                case "green": return ColorTranslator.FromHtml("#34D399");
+                case "pink": return ColorTranslator.FromHtml("#F472B6");
+                case "purple": return ColorTranslator.FromHtml("#A78BFA");
+                case "cyan": return ColorTranslator.FromHtml("#22D3EE");
+                case "orange": return ColorTranslator.FromHtml("#FB923C");
+                default: return ColorTranslator.FromHtml("#94A3B8");
+            }
+        }
+
+        internal static string RenderBraveKeyDataUri(SlotContext sc, BraveTabInfo tab, BraveGroupInfo group, BraveWorkspace ws)
+        {
+            var cfg = ConfigService.Current;
+            int inset = Math.Max(0, Math.Min(16, cfg.keySafeInset));
+            var rect = new RectangleF(inset, inset, 144 - inset * 2, 144 - inset * 2);
+            float radius = Math.Max(4f, Math.Min(24f, cfg.keyRadius));
+            string role = sc.BraveRole ?? "brave_tab";
+
+            Color baseBg = ParseHex(cfg.keyBgHex, Color.FromArgb(17, 21, 30));
+            Color focusBg = ParseHex(cfg.keyFocusBgHex, Color.FromArgb(24, 34, 53));
+            Color textCol = ParseHex(cfg.textHex, Color.FromArgb(245, 248, 252));
+            Color mutedCol = ParseHex(cfg.secondaryTextHex, Color.FromArgb(160, 180, 205));
+            Color cyan = ParseHex(sc.CustomAccentHex, Color.FromArgb(34, 211, 238));
+            Color crimson = Color.FromArgb(225, 29, 72);
+            Color green = Color.FromArgb(52, 211, 153);
+            Color amber = Color.FromArgb(251, 191, 36);
+            Color braveOrange = Color.FromArgb(251, 84, 43);
+
+            using (var bmp = new Bitmap(144, 144))
+            using (var g = Graphics.FromImage(bmp))
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+                g.Clear(Color.Black);
+
+                if (!BraveBridge.IsConnected)
+                {
+                    FillCardBackground(g, rect, radius, baseBg, braveOrange, "solid");
+                    DrawCardBorder(g, rect, radius, Color.FromArgb(80, braveOrange.R, braveOrange.G, braveOrange.B), 2.5f, "full", false, true, false);
+                    using (var fTop = new Font("Segoe UI", 10f, FontStyle.Bold))
+                    using (var fSub = new Font("Segoe UI", 8.5f, FontStyle.Regular))
+                    using (var bTop = new SolidBrush(braveOrange))
+                    using (var bSub = new SolidBrush(mutedCol))
+                    {
+                        var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+                        g.DrawString("BRAVE", fTop, bTop, new RectangleF(rect.X, rect.Y + 26, rect.Width, 24), sf);
+                        g.DrawString("OFFLINE", fSub, bSub, new RectangleF(rect.X, rect.Y + 54, rect.Width, 24), sf);
+                        g.DrawString("EXT", fSub, bSub, new RectangleF(rect.X, rect.Y + 80, rect.Width, 20), sf);
+                    }
+                    return BitmapToDataUri(bmp);
+                }
+
+                // Utility / Special Brave Roles
+                if (role == "brave_close_tab" || role == "brave_mute_active" || role == "brave_pin_tab" ||
+                    role == "brave_new_tab" || role == "brave_nav" || role == "brave_media_ctrl" ||
+                    role == "brave_cycle_group" || role == "brave_workspace" || role == "brave_panic_hide" ||
+                    role == "brave_privacy_toggle")
+                {
+                    Color accent = cyan;
+                    string bigLabel = "BRAVE";
+                    string topTag = "BRAVE";
+                    string subLabel = "";
+                    bool highlight = false;
+
+                    if (role == "brave_close_tab")
+                    {
+                        accent = ParseHex(sc.CustomAccentHex, crimson);
+                        topTag = "CLOSE TAB";
+                        bigLabel = "× TAB";
+                        subLabel = tab != null ? (tab.domain ?? "") : "2× UNDO";
+                    }
+                    else if (role == "brave_mute_active")
+                    {
+                        int aud = BraveBridge.GetAudibleCount();
+                        bool isMuted = tab != null && tab.muted;
+                        accent = isMuted ? crimson : (aud > 0 ? green : cyan);
+                        highlight = aud > 0;
+                        topTag = "AUDIO";
+                        bigLabel = isMuted ? "MUTED" : (aud > 0 ? ("LIVE (" + aud + ")") : "MUTE");
+                        subLabel = "2× MUTE ALL";
+                    }
+                    else if (role == "brave_pin_tab")
+                    {
+                        bool pinned = tab != null && tab.pinned;
+                        accent = pinned ? amber : cyan;
+                        highlight = pinned;
+                        topTag = "TAB PIN";
+                        bigLabel = pinned ? "PINNED" : "PIN";
+                        subLabel = tab != null ? (tab.domain ?? "") : "2× DUP";
+                    }
+                    else if (role == "brave_new_tab")
+                    {
+                        accent = ParseHex(sc.CustomAccentHex, cyan);
+                        topTag = "BRAVE";
+                        bigLabel = "+ TAB";
+                        subLabel = string.IsNullOrWhiteSpace(sc.BraveTarget) ? "NEW TAB" : sc.BraveTarget;
+                    }
+                    else if (role == "brave_nav")
+                    {
+                        string mode = string.IsNullOrWhiteSpace(sc.BraveTarget) ? "RELOAD" : sc.BraveTarget.ToUpperInvariant();
+                        accent = ParseHex(sc.CustomAccentHex, cyan);
+                        topTag = "NAV";
+                        bigLabel = mode == "BACK" ? "← BACK" : (mode == "FORWARD" ? "FWD →" : "↻ RELOAD");
+                        subLabel = tab != null ? (tab.domain ?? "") : "";
+                    }
+                    else if (role == "brave_media_ctrl")
+                    {
+                        int aud = BraveBridge.GetAudibleCount();
+                        accent = aud > 0 ? green : cyan;
+                        highlight = aud > 0;
+                        topTag = "MEDIA";
+                        bigLabel = aud > 0 ? "⏯ LIVE" : "⏯ PLAY";
+                        subLabel = "2× +10s";
+                    }
+                    else if (role == "brave_cycle_group")
+                    {
+                        accent = group != null ? ParseBraveGroupColor(group.color) : cyan;
+                        topTag = "TAB GROUP";
+                        bigLabel = group != null && !string.IsNullOrWhiteSpace(group.title) ? group.title : (group != null ? group.color.ToUpperInvariant() : "GROUP");
+                        subLabel = group != null ? (BraveBridge.GetGroupTabCount(group.id) + " TABS") : "NO GROUPS";
+                        highlight = group != null && !group.collapsed;
+                    }
+                    else if (role == "brave_workspace")
+                    {
+                        accent = ws != null ? ParseHex(ws.accentHex, cyan) : cyan;
+                        topTag = "WORKSPACE";
+                        bigLabel = ws != null && !string.IsNullOrWhiteSpace(ws.name) ? ws.name : "SET";
+                        subLabel = ws != null && ws.urls != null ? (ws.urls.Count + " TABS") : "CONFIGURE";
+                    }
+                    else if (role == "brave_panic_hide")
+                    {
+                        bool exp = BraveBridge.SensitiveExposed;
+                        accent = exp ? crimson : green;
+                        highlight = exp;
+                        topTag = "OBS SHIELD";
+                        bigLabel = exp ? "HIDE NOW" : "SAFE";
+                        subLabel = cfg.braveObsSafeMode ? "SAFE MODE ON" : "HOLD: SAFE MODE";
+                    }
+                    else if (role == "brave_privacy_toggle")
+                    {
+                        string inc = (cfg.braveIncognitoMode ?? "hide").ToUpperInvariant();
+                        accent = inc == "HIDE" ? green : (inc == "MASK" ? amber : crimson);
+                        topTag = "INCOGNITO";
+                        bigLabel = inc;
+                        subLabel = "2× HIDE SITE";
+                    }
+
+                    FillCardBackground(g, rect, radius, highlight ? focusBg : baseBg, accent, cfg.keyBgStyle);
+                    DrawCardBorder(g, rect, radius, accent, highlight ? Math.Max(3f, cfg.keyBorderWidth) : 2.5f, cfg.keyBorderStyle, highlight, false, cfg.focusGlow);
+
+                    var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter };
+                    using (var fTag = new Font("Segoe UI", 8.5f, FontStyle.Bold))
+                    using (var fBig = new Font("Segoe UI", 14f, FontStyle.Bold))
+                    using (var fSub = new Font("Segoe UI", 8.5f, FontStyle.Regular))
+                    using (var bTag = new SolidBrush(accent))
+                    using (var bBig = new SolidBrush(textCol))
+                    using (var bSub = new SolidBrush(mutedCol))
+                    {
+                        g.DrawString(topTag, fTag, bTag, new RectangleF(rect.X + 4, rect.Y + 12, rect.Width - 8, 18), sf);
+                        g.DrawString(bigLabel, fBig, bBig, new RectangleF(rect.X + 6, rect.Y + 38, rect.Width - 12, 46), sf);
+                        if (!string.IsNullOrEmpty(subLabel))
+                            g.DrawString(subLabel, fSub, bSub, new RectangleF(rect.X + 6, rect.Bottom - 26, rect.Width - 12, 18), sf);
+                    }
+                    return BitmapToDataUri(bmp);
+                }
+
+                // Live Tab Card: brave_tab / brave_audible_tab
+                if (tab == null)
+                {
+                    FillCardBackground(g, rect, radius, baseBg, braveOrange, "solid");
+                    DrawCardBorder(g, rect, radius, Color.FromArgb(50, mutedCol.R, mutedCol.G, mutedCol.B), 2f, "full", false, true, false);
+                    using (var f = new Font("Segoe UI", 9.5f, FontStyle.Bold))
+                    using (var br = new SolidBrush(mutedCol))
+                    {
+                        var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+                        string emptyTxt = role == "brave_audible_tab" ? "NO AUDIO" : (string.IsNullOrWhiteSpace(sc.BraveTarget) ? ("TAB " + (sc.SlotIndex + 1)) : sc.BraveTarget);
+                        g.DrawString(emptyTxt, f, br, rect, sf);
+                    }
+                    return BitmapToDataUri(bmp);
+                }
+
+                Color tabAccent = tab.audible ? green : (tab.muted ? crimson : (tab.active ? cyan : ParseHex(sc.CustomAccentHex, braveOrange)));
+                FillCardBackground(g, rect, radius, tab.active ? focusBg : baseBg, tabAccent, cfg.keyBgStyle);
+                DrawCardBorder(g, rect, radius, tabAccent, tab.active ? Math.Max(3.5f, cfg.keyBorderWidth) : 2.2f, cfg.keyBorderStyle, tab.active, false, cfg.focusGlow);
+
+                // Header area with Favicon / Monogram / Text-only
+                string favMode = (cfg.braveFaviconMode ?? "real").ToLowerInvariant();
+                float headerX = rect.X + 10;
+                float headerY = rect.Y + 10;
+
+                if (favMode != "text")
+                {
+                    Bitmap favBmp = favMode == "real" ? DecodeFaviconBitmap(tab.favIconDataUrl) : null;
+                    if (favBmp != null)
+                    {
+                        g.DrawImage(favBmp, headerX, headerY, 24, 24);
+                    }
+                    else
+                    {
+                        string mono = !string.IsNullOrEmpty(tab.domain) ? tab.domain.Substring(0, 1).ToUpperInvariant() : "B";
+                        using (var br = new SolidBrush(Color.FromArgb(65, tabAccent.R, tabAccent.G, tabAccent.B)))
+                        using (var fM = new Font("Segoe UI", 11f, FontStyle.Bold))
+                        using (var bTxt = new SolidBrush(textCol))
+                        {
+                            g.FillEllipse(br, headerX, headerY, 24, 24);
+                            var sfM = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+                            g.DrawString(mono, fM, bTxt, new RectangleF(headerX, headerY, 24, 24), sfM);
+                        }
+                    }
+                    headerX += 30;
+                }
+
+                // Domain label in header
+                using (var fDom = new Font("Segoe UI", 8.5f, FontStyle.Bold))
+                using (var bDom = new SolidBrush(mutedCol))
+                {
+                    var sfDom = new StringFormat { Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap };
+                    g.DrawString(tab.domain ?? "brave", fDom, bDom, new RectangleF(headerX, headerY + 4, rect.Right - headerX - 20, 18), sfDom);
+                }
+
+                // Status dot (audible green / muted crimson / active cyan / pinned amber)
+                if (tab.audible || tab.muted || tab.active || tab.pinned)
+                {
+                    Color dotCol = tab.audible ? green : (tab.muted ? crimson : (tab.active ? cyan : amber));
+                    using (var dBr = new SolidBrush(dotCol))
+                        g.FillEllipse(dBr, rect.Right - 18, headerY + 6, 9, 9);
+                }
+
+                // Main Tab Title (2 lines)
+                using (var fTitle = new Font(string.IsNullOrWhiteSpace(cfg.keyFontFamily) ? "Segoe UI" : cfg.keyFontFamily, 10.5f, FontStyle.Bold))
+                using (var bTitle = new SolidBrush(textCol))
+                {
+                    var sfTitle = new StringFormat { Trimming = StringTrimming.EllipsisCharacter };
+                    g.DrawString(tab.title ?? "Tab", fTitle, bTitle, new RectangleF(rect.X + 10, rect.Y + 42, rect.Width - 20, 56), sfTitle);
+                }
+
+                // Footer badges
+                string footer = tab.audible ? "🔊 AUDIO" : (tab.muted ? "🔇 MUTED" : (tab.pinned ? "📌 PINNED" : (tab.active ? "ACTIVE" : "BRAVE")));
+                using (var fFoot = new Font("Segoe UI", 8f, FontStyle.Bold))
+                using (var bFoot = new SolidBrush(tabAccent))
+                {
+                    var sfFoot = new StringFormat { Alignment = StringAlignment.Far };
+                    g.DrawString(footer, fFoot, bFoot, new RectangleF(rect.X + 8, rect.Bottom - 22, rect.Width - 16, 16), sfFoot);
+                }
+
+                return BitmapToDataUri(bmp);
+            }
+        }
+
         private static string BitmapToDataUri(Bitmap bmp)
         {
             using (var ms = new MemoryStream())

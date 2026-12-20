@@ -50,6 +50,65 @@ namespace ScreenDock
         public bool showFooterScreen = true;
         public List<string> hiddenProcesses = new List<string> { "1Password", "1Password-BrowserSupport", "StreamDeck" };
         public List<string> hiddenTitleKeywords = new List<string> { "1Password" };
+
+        // Brave Browser Extension Bridge (v2.0.0)
+        public string braveToken = "";
+        public string braveFaviconMode = "real"; // real | monogram | text
+        public string braveIncognitoMode = "hide"; // hide | mask | show
+        public bool braveHideIncognitoAudio = true;
+        public bool braveBlockIncognitoCommands = true;
+        public bool braveObsSafeMode = false;
+        public List<string> braveHiddenDomains = new List<string> { "1password.com" };
+        public List<BraveWorkspace> braveWorkspaces = new List<BraveWorkspace>();
+    }
+
+    public class BraveWorkspace
+    {
+        public string id = "";
+        public string name = "";
+        public string accentHex = "#22D3EE";
+        public List<string> urls = new List<string>();
+    }
+
+    public class BraveWindowInfo
+    {
+        public int id;
+        public bool focused;
+        public bool incognito;
+        public string state;
+        public int left;
+        public int top;
+        public int width;
+        public int height;
+    }
+
+    public class BraveGroupInfo
+    {
+        public int id;
+        public int windowId;
+        public string title;
+        public string color;
+        public bool collapsed;
+    }
+
+    public class BraveTabInfo
+    {
+        public int id;
+        public int windowId;
+        public int index;
+        public string title;
+        public string url;
+        public string domain;
+        public bool active;
+        public bool pinned;
+        public bool audible;
+        public bool muted;
+        public bool incognito;
+        public int groupId;
+        public bool masked;
+        public bool sensitive;
+        public string favIconDataUrl;
+        public long lastActive;
     }
 
     public class MonitorSnapshot
@@ -95,10 +154,15 @@ namespace ScreenDock
         public bool IsStable;
         public int SlotIndex; // 0..N (unlimited)
         public string CustomAccentHex; // optional per-key accent color override
+        public string BraveRole;       // brave_tab | brave_audible_tab | brave_mute_active | brave_media_ctrl | brave_close_tab | brave_pin_tab | brave_new_tab | brave_nav | brave_cycle_group | brave_workspace | brave_panic_hide | brave_privacy_toggle
+        public string BraveFilter;     // all | pinned | domain | group
+        public string BraveTarget;     // domain/url, group name, workspace id, or nav mode
+        public int AssignedTabId;
         public IntPtr AssignedHwnd;
         public string LastRenderSignature;
         public DateTime KeyDownUtc;
         public DateTime LastTapUtc;
         public IntPtr LastTapHwnd;
+        public int LastTapTabId;
     }
 }
