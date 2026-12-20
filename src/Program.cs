@@ -223,6 +223,21 @@ namespace ScreenDock
                 SlotContext sc;
                 if (!ActiveContexts.TryGetValue(contextId, out sc)) return;
 
+                if (sc.IsCloseWindow)
+                {
+                    WindowManager.CloseFocusedWindow();
+                    return;
+                }
+                if (sc.IsMinimizeWindow)
+                {
+                    WindowManager.MinimizeFocusedWindow();
+                    return;
+                }
+                if (sc.IsStripCycle)
+                {
+                    WindowManager.CycleStripScreen();
+                    return;
+                }
                 if (sc.IsKeyboardLang)
                 {
                     IntPtr fg = Win32Native.GetForegroundWindow();
@@ -260,7 +275,14 @@ namespace ScreenDock
                     }
                     else if (sc.LastTapHwnd == sc.AssignedHwnd && (now - sc.LastTapUtc).TotalMilliseconds <= ConfigService.Current.doubleTapWindowMs)
                     {
-                        WindowManager.MoveWindowToOppositeScreen(sc.AssignedHwnd, sc.ScreenKey);
+                        if (sc.IsPeekMode)
+                        {
+                            WindowManager.SendWindowBehindUnfocused(sc.AssignedHwnd);
+                        }
+                        else
+                        {
+                            WindowManager.MoveWindowToOppositeScreen(sc.AssignedHwnd, sc.ScreenKey);
+                        }
                         sc.LastTapUtc = DateTime.MinValue;
                         sc.LastTapHwnd = IntPtr.Zero;
                     }
@@ -291,6 +313,9 @@ namespace ScreenDock
             {
                 string role = (settings != null && settings.ContainsKey("role")) ? Convert.ToString(settings["role"]) : "slot";
                 string customAccent = (settings != null && settings.ContainsKey("customAccent")) ? Convert.ToString(settings["customAccent"]) : null;
+                if (role == "close_window") return new SlotContext { ContextId = contextId, ActionUuid = actionUuid, IsCloseWindow = true, CustomAccentHex = customAccent };
+                if (role == "minimize_window") return new SlotContext { ContextId = contextId, ActionUuid = actionUuid, IsMinimizeWindow = true, CustomAccentHex = customAccent };
+                if (role == "strip_cycle") return new SlotContext { ContextId = contextId, ActionUuid = actionUuid, IsStripCycle = true, CustomAccentHex = customAccent };
                 if (role == "my-keyboard") return new SlotContext { ContextId = contextId, ActionUuid = actionUuid, IsKeyboardLang = true, CustomAccentHex = customAccent };
                 if (role == "maximize") return new SlotContext { ContextId = contextId, ActionUuid = actionUuid, IsMaximizeToggle = true, CustomAccentHex = customAccent };
                 if (role == "throw_pair")
@@ -305,6 +330,7 @@ namespace ScreenDock
                 string uScreen = (settings != null && settings.ContainsKey("screen")) ? Convert.ToString(settings["screen"]) : "left";
                 if (string.IsNullOrWhiteSpace(uScreen)) uScreen = "left";
                 string uMode = (settings != null && settings.ContainsKey("mode")) ? Convert.ToString(settings["mode"]) : "stable";
+                string tapMode = (settings != null && settings.ContainsKey("tapMode")) ? Convert.ToString(settings["tapMode"]) : "";
                 int uSlot = 1;
                 if (settings != null && settings.ContainsKey("slot")) int.TryParse(Convert.ToString(settings["slot"]), out uSlot);
                 if (uSlot < 1) uSlot = 1;
@@ -316,6 +342,7 @@ namespace ScreenDock
                     ActionUuid = actionUuid,
                     ScreenKey = uScreen,
                     IsStable = !uMode.Equals("recent", StringComparison.OrdinalIgnoreCase),
+                    IsPeekMode = tapMode.Equals("peek", StringComparison.OrdinalIgnoreCase),
                     SlotIndex = uSlot - 1,
                     CustomAccentHex = customAccent
                 };

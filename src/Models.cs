@@ -8,6 +8,7 @@ namespace ScreenDock
         public string leftDisplay = "auto";
         public string middleDisplay = "auto";
         public string rightDisplay = "auto";
+        public string activeStripScreen = "right"; // dynamic strip monitor: left | mid | right | auto:N | \\.\DISPLAYx
         public int pollIntervalMs = 300;
         public int longPressMinimizeMs = 550;
         public int doubleTapWindowMs = 400;
@@ -83,6 +84,10 @@ namespace ScreenDock
         public string ActionUuid;
         public bool IsMaximizeToggle;
         public bool IsKeyboardLang;
+        public bool IsCloseWindow;
+        public bool IsMinimizeWindow;
+        public bool IsStripCycle;
+        public bool IsPeekMode; // true = 1x front, 2x send behind unfocused, hold minimize
         public string ThrowMode; // legacy: "mid_right", "left_right"
         public string ThrowFromRef; // any screen ref: "left", "mid", "right", "auto:0", or \\.\DISPLAYx
         public string ThrowToRef;   // any screen ref

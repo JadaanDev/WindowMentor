@@ -709,6 +709,126 @@ namespace ScreenDock
             }
         }
 
+        internal static string RenderCloseWindowDataUri(string customAccentHex)
+        {
+            var cfg = ConfigService.Current;
+            float inset = Math.Max(4f, Math.Min(18f, cfg.keySafeInset));
+            float radius = Math.Max(4f, Math.Min(26f, cfg.keyRadius));
+            Color accent = ParseHex(customAccentHex, Color.FromArgb(255, 225, 29, 72));
+            Color baseBg = ParseHex(cfg.keyBgHex, Color.FromArgb(255, 17, 21, 30));
+
+            using (var bmp = new Bitmap(144, 144, PixelFormat.Format32bppArgb))
+            using (var g = Graphics.FromImage(bmp))
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+                g.Clear(Color.Black);
+                var rect = new RectangleF(inset, inset, 144f - inset * 2f, 144f - inset * 2f);
+                FillCardBackground(g, rect, radius, baseBg, accent, "tinted");
+                DrawCardBorder(g, rect, radius, accent, Math.Max(2.5f, cfg.keyBorderWidth), "full", true, false, cfg.focusGlow);
+
+                // Bold crisp X mark
+                float cx = 72f, cy = 62f, arm = 22f;
+                using (var xPen = new Pen(Color.White, 7f))
+                {
+                    xPen.StartCap = LineCap.Round;
+                    xPen.EndCap = LineCap.Round;
+                    g.DrawLine(xPen, cx - arm, cy - arm, cx + arm, cy + arm);
+                    g.DrawLine(xPen, cx + arm, cy - arm, cx - arm, cy + arm);
+                }
+
+                using (var f = new Font("Segoe UI", 10.5f, FontStyle.Bold))
+                using (var br = new SolidBrush(accent))
+                {
+                    var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+                    g.DrawString("ALT + F4", f, br, new RectangleF(inset, 96, rect.Width, 24), sf);
+                }
+                return BitmapToDataUri(bmp);
+            }
+        }
+
+        internal static string RenderMinimizeWindowDataUri(string customAccentHex)
+        {
+            var cfg = ConfigService.Current;
+            float inset = Math.Max(4f, Math.Min(18f, cfg.keySafeInset));
+            float radius = Math.Max(4f, Math.Min(26f, cfg.keyRadius));
+            Color accent = ParseHex(customAccentHex, ParseHex(cfg.rightAccentHex, Color.FromArgb(255, 251, 191, 36)));
+            Color baseBg = ParseHex(cfg.keyBgHex, Color.FromArgb(255, 17, 21, 30));
+
+            using (var bmp = new Bitmap(144, 144, PixelFormat.Format32bppArgb))
+            using (var g = Graphics.FromImage(bmp))
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+                g.Clear(Color.Black);
+                var rect = new RectangleF(inset, inset, 144f - inset * 2f, 144f - inset * 2f);
+                FillCardBackground(g, rect, radius, baseBg, accent, "gradient");
+                DrawCardBorder(g, rect, radius, Color.FromArgb(180, accent.R, accent.G, accent.B), Math.Max(2f, cfg.keyBorderWidth - 1f), "full", false, false, false);
+
+                using (var mPen = new Pen(Color.White, 7f))
+                {
+                    mPen.StartCap = LineCap.Round;
+                    mPen.EndCap = LineCap.Round;
+                    g.DrawLine(mPen, 48f, 68f, 96f, 68f);
+                }
+
+                using (var f = new Font("Segoe UI", 10f, FontStyle.Bold))
+                using (var br = new SolidBrush(accent))
+                {
+                    var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+                    g.DrawString("MINIMIZE", f, br, new RectangleF(inset, 96, rect.Width, 24), sf);
+                }
+                return BitmapToDataUri(bmp);
+            }
+        }
+
+        internal static string RenderStripCycleDataUri(int screenNum, string customAccentHex)
+        {
+            var cfg = ConfigService.Current;
+            float inset = Math.Max(4f, Math.Min(18f, cfg.keySafeInset));
+            float radius = Math.Max(4f, Math.Min(26f, cfg.keyRadius));
+            Color defaultAcc = screenNum == 2
+                ? ParseHex(cfg.leftAccentHex, Color.FromArgb(255, 34, 211, 238))
+                : (screenNum == 3
+                    ? ParseHex(cfg.rightAccentHex, Color.FromArgb(255, 251, 191, 36))
+                    : ParseHex(cfg.midAccentHex, Color.FromArgb(255, 59, 130, 246)));
+            Color accent = ParseHex(customAccentHex, defaultAcc);
+            Color baseBg = ParseHex(cfg.keyBgHex, Color.FromArgb(255, 17, 21, 30));
+
+            using (var bmp = new Bitmap(144, 144, PixelFormat.Format32bppArgb))
+            using (var g = Graphics.FromImage(bmp))
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+                g.Clear(Color.Black);
+                var rect = new RectangleF(inset, inset, 144f - inset * 2f, 144f - inset * 2f);
+                FillCardBackground(g, rect, radius, baseBg, accent, "radial_glow");
+                DrawCardBorder(g, rect, radius, accent, Math.Max(2.5f, cfg.keyBorderWidth), "full", true, false, cfg.focusGlow);
+
+                using (var topFont = new Font("Segoe UI", 8.5f, FontStyle.Bold))
+                using (var topBr = new SolidBrush(Color.FromArgb(200, 226, 232, 240)))
+                {
+                    var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+                    g.DrawString("STRIP MODE", topFont, topBr, new RectangleF(inset, inset + 12, rect.Width, 18), sf);
+                }
+
+                using (var bigFont = new Font("Segoe UI", 26f, FontStyle.Bold))
+                using (var bigBr = new SolidBrush(Color.White))
+                {
+                    var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+                    g.DrawString("SCR " + screenNum, bigFont, bigBr, new RectangleF(inset, 44, rect.Width, 48), sf);
+                }
+
+                using (var subFont = new Font("Segoe UI", 9f, FontStyle.Bold))
+                using (var subBr = new SolidBrush(accent))
+                {
+                    var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+                    g.DrawString("TAP TO SWITCH", subFont, subBr, new RectangleF(inset, 98, rect.Width, 22), sf);
+                }
+                return BitmapToDataUri(bmp);
+            }
+        }
+
         private static string BitmapToDataUri(Bitmap bmp)
         {
             using (var ms = new MemoryStream())

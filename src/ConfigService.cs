@@ -54,6 +54,7 @@ namespace ScreenDock
                             if (string.IsNullOrWhiteSpace(parsed.keyBgHex)) parsed.keyBgHex = "#14171D";
                             if (parsed.keyRadius < 0 || parsed.keyRadius > 32) parsed.keyRadius = 14;
                             if (parsed.keyBorderWidth < 1 || parsed.keyBorderWidth > 10) parsed.keyBorderWidth = 5;
+                            if (string.IsNullOrWhiteSpace(parsed.activeStripScreen)) parsed.activeStripScreen = "right";
                             Current = parsed;
                             _lastConfigWriteUtc = wt;
                             ForceRefreshAll = true;
@@ -157,6 +158,7 @@ namespace ScreenDock
                 "  \"leftDisplay\": " + Json.Serialize(cfg.leftDisplay ?? "auto") + ",\n" +
                 "  \"middleDisplay\": " + Json.Serialize(cfg.middleDisplay ?? "auto") + ",\n" +
                 "  \"rightDisplay\": " + Json.Serialize(cfg.rightDisplay ?? "auto") + ",\n" +
+                "  \"activeStripScreen\": " + Json.Serialize(cfg.activeStripScreen ?? "right") + ",\n" +
                 "  \"pollIntervalMs\": " + cfg.pollIntervalMs + ",\n" +
                 "  \"longPressMinimizeMs\": " + cfg.longPressMinimizeMs + ",\n" +
                 "  \"doubleTapWindowMs\": " + cfg.doubleTapWindowMs + ",\n" +

@@ -145,8 +145,14 @@ namespace ScreenDock
         internal const int SW_RESTORE = 9;
         internal const int SW_MINIMIZE = 6;
         internal const int SW_MAXIMIZE = 3;
+        internal static readonly IntPtr HWND_TOP = new IntPtr(0);
+        internal static readonly IntPtr HWND_BOTTOM = new IntPtr(1);
+        internal const uint SWP_NOSIZE = 0x0001;
+        internal const uint SWP_NOMOVE = 0x0002;
         internal const uint SWP_NOZORDER = 0x0004;
+        internal const uint SWP_NOACTIVATE = 0x0010;
         internal const uint SWP_SHOWWINDOW = 0x0040;
+        internal const uint WM_CLOSE = 0x0010;
         internal const uint WM_GETICON = 0x007F;
         internal const uint SMTO_ABORTIFHUNG = 0x0002;
         internal const int GCLP_HICON = -14;

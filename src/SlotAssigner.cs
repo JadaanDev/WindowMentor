@@ -63,8 +63,9 @@ namespace ScreenDock
 
             foreach (SlotContext sc in activeContexts.Values)
             {
-                if (sc.IsKeyboardLang || sc.IsMaximizeToggle || !string.IsNullOrEmpty(sc.ThrowMode) || !string.IsNullOrEmpty(sc.ThrowToRef)) continue;
-                string disp = ConfigService.ResolveDisplay(sc.ScreenKey);
+                if (sc.IsKeyboardLang || sc.IsMaximizeToggle || sc.IsCloseWindow || sc.IsMinimizeWindow || sc.IsStripCycle || !string.IsNullOrEmpty(sc.ThrowMode) || !string.IsNullOrEmpty(sc.ThrowToRef)) continue;
+                string effectiveKey = sc.ScreenKey == "dynamic_strip" ? (ConfigService.Current.activeStripScreen ?? "right") : sc.ScreenKey;
+                string disp = ConfigService.ResolveDisplay(effectiveKey);
                 activeDisplays.Add(disp);
                 int req = sc.SlotIndex + 1;
                 if (sc.IsStable)
@@ -89,6 +90,41 @@ namespace ScreenDock
 
             foreach (SlotContext sc in activeContexts.Values)
             {
+                if (sc.IsCloseWindow)
+                {
+                    string sigClose = "CLOSE|" + (sc.CustomAccentHex ?? "") + "|" + ConfigService.Current.keySafeInset;
+                    if (sigClose != sc.LastRenderSignature)
+                    {
+                        sc.LastRenderSignature = sigClose;
+                        await Program.SendImageAsync(sc.ContextId, KeyRenderer.RenderCloseWindowDataUri(sc.CustomAccentHex), ct);
+                    }
+                    continue;
+                }
+
+                if (sc.IsMinimizeWindow)
+                {
+                    string sigMin = "MIN|" + (sc.CustomAccentHex ?? "") + "|" + ConfigService.Current.keySafeInset;
+                    if (sigMin != sc.LastRenderSignature)
+                    {
+                        sc.LastRenderSignature = sigMin;
+                        await Program.SendImageAsync(sc.ContextId, KeyRenderer.RenderMinimizeWindowDataUri(sc.CustomAccentHex), ct);
+                    }
+                    continue;
+                }
+
+                if (sc.IsStripCycle)
+                {
+                    string stripDisp = ConfigService.ResolveDisplay(ConfigService.Current.activeStripScreen ?? "right");
+                    int stripNum = ConfigService.GetFriendlyScreenNumber(stripDisp);
+                    string sigStrip = "STRIP|" + stripNum + "|" + (sc.CustomAccentHex ?? "") + "|" + ConfigService.Current.keySafeInset;
+                    if (sigStrip != sc.LastRenderSignature)
+                    {
+                        sc.LastRenderSignature = sigStrip;
+                        await Program.SendImageAsync(sc.ContextId, KeyRenderer.RenderStripCycleDataUri(stripNum, sc.CustomAccentHex), ct);
+                    }
+                    continue;
+                }
+
                 if (sc.IsKeyboardLang)
                 {
                     string langCode = "EN";
@@ -167,7 +203,8 @@ namespace ScreenDock
                     continue;
                 }
 
-                string resolvedDisp = ConfigService.ResolveDisplay(sc.ScreenKey);
+                string effectiveScreenKey = sc.ScreenKey == "dynamic_strip" ? (ConfigService.Current.activeStripScreen ?? "right") : sc.ScreenKey;
+                string resolvedDisp = ConfigService.ResolveDisplay(effectiveScreenKey);
                 var map = assignedByDisplay.ContainsKey(resolvedDisp) ? assignedByDisplay[resolvedDisp] : new Dictionary<string, WindowInfo>();
                 string key = (sc.IsStable ? "S" : "R") + sc.SlotIndex;
                 WindowInfo win = map.ContainsKey(key) ? map[key] : null;

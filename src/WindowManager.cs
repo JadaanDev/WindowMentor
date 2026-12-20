@@ -102,6 +102,67 @@ namespace ScreenDock
             }
         }
 
+        internal static void CloseFocusedWindow()
+        {
+            try
+            {
+                IntPtr fg = Win32Native.GetForegroundWindow();
+                if (fg == IntPtr.Zero || !Win32Native.IsWindow(fg)) return;
+                Win32Native.PostMessage(fg, Win32Native.WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
+            }
+            catch (Exception ex)
+            {
+                Program.Log("CloseFocusedWindow error: " + ex.Message);
+            }
+        }
+
+        internal static void MinimizeFocusedWindow()
+        {
+            try
+            {
+                IntPtr fg = Win32Native.GetForegroundWindow();
+                if (fg == IntPtr.Zero || !Win32Native.IsWindow(fg)) return;
+                Win32Native.ShowWindow(fg, Win32Native.SW_MINIMIZE);
+            }
+            catch (Exception ex)
+            {
+                Program.Log("MinimizeFocusedWindow error: " + ex.Message);
+            }
+        }
+
+        internal static void SendWindowBehindUnfocused(IntPtr hWnd)
+        {
+            try
+            {
+                if (hWnd == IntPtr.Zero || !Win32Native.IsWindow(hWnd)) return;
+                Win32Native.SetWindowPos(
+                    hWnd,
+                    Win32Native.HWND_BOTTOM,
+                    0, 0, 0, 0,
+                    Win32Native.SWP_NOMOVE | Win32Native.SWP_NOSIZE | Win32Native.SWP_NOACTIVATE);
+            }
+            catch (Exception ex)
+            {
+                Program.Log("SendWindowBehindUnfocused error: " + ex.Message);
+            }
+        }
+
+        internal static void CycleStripScreen()
+        {
+            try
+            {
+                string cur = (ConfigService.Current.activeStripScreen ?? "right").ToLowerInvariant();
+                string next = cur == "right" ? "left" : (cur == "left" ? "mid" : "right");
+                ConfigService.Current.activeStripScreen = next;
+                ConfigService.Save(ConfigService.Current);
+                ConfigService.ForceRefreshAll = true;
+            }
+            catch (Exception ex)
+            {
+                Program.Log("CycleStripScreen error: " + ex.Message);
+            }
+        }
+
         internal static void HandleThrowPair(string fromRef, string toRef)
         {
             try
